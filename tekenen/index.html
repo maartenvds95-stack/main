@@ -400,7 +400,7 @@
                 <button class="stamp-btn" onclick="addSymbol('rj45')">🌐 Data (RJ45)</button>
                 <button class="stamp-btn" onclick="addSymbol('wifi')">📡 WiFi Access Point</button>
                 <button class="stamp-btn" onclick="addSymbol('serverkast')">🗄️ Serverkast / IT</button>
-                <button class="stamp-btn" onclick="addSymbol('toilet')">🚽🚽🚽 Toilet</button>
+                <button class="stamp-btn" onclick="addSymbol('toilet')">🚽 Toilet</button>
             </div>
         </div>
         
@@ -500,7 +500,7 @@
     function saveState() {
         if (isUndoing) return; // Sla niet op tijdens het undo-proces
         try {
-            const jsonState = JSON.stringify(canvas.toJSON(['cadType']));
+            const jsonState = JSON.stringify(canvas.toJSON(['cadType','symbolType']));
             
             // Voorkom identieke opeenvolgende opnames in de geschiedenis
             if (historyStack.length > 0 && historyStack[historyStack.length - 1] === jsonState) return;
@@ -524,10 +524,12 @@
             const previousState = historyStack[historyStack.length - 1]; // Pak de vorige stap
             
             canvas.loadFromJSON(previousState, function() {
-                canvas.renderAll();
                 isUndoing = false;
+                gridLines = []; // loadFromJSON heeft de rasterlijnen gewist
+                if (gridEnabled) updateVisualGrid();
+                switchTool(currentTool); // herstel selecteerbaarheid voor huidige tool
+                canvas.renderAll();
                 try { localStorage.setItem('cadDrawingState', previousState); } catch(e) {}
-                updateStatus();
             });
         }
     }
@@ -556,14 +558,18 @@
         let aHeight = activeObj.height;
         
         activeObj.forEachObject(obj => {
-            let objW = obj.width * obj.scaleX;
-            let objH = obj.height * obj.scaleY;
-            if (direction === 'left') obj.set({ left: -(aWidth/2) + (objW/2) });
-            if (direction === 'right') obj.set({ left: (aWidth/2) - (objW/2) });
-            if (direction === 'center') obj.set({ left: 0 });
-            if (direction === 'top') obj.set({ top: -(aHeight/2) + (objH/2) });
-            if (direction === 'bottom') obj.set({ top: (aHeight/2) - (objH/2) });
-            if (direction === 'middle') obj.set({ top: 0 });
+            let objW = obj.getScaledWidth();
+            let objH = obj.getScaledHeight();
+            let c = obj.getCenterPoint(); // relatief t.o.v. het midden van de selectie
+            let cx = c.x, cy = c.y;
+            if (direction === 'left') cx = -(aWidth/2) + (objW/2);
+            if (direction === 'right') cx = (aWidth/2) - (objW/2);
+            if (direction === 'center') cx = 0;
+            if (direction === 'top') cy = -(aHeight/2) + (objH/2);
+            if (direction === 'bottom') cy = (aHeight/2) - (objH/2);
+            if (direction === 'middle') cy = 0;
+            obj.setPositionByOrigin(new fabric.Point(cx, cy), 'center', 'center');
+            obj.setCoords();
         });
         activeObj.setCoords();
         canvas.requestRenderAll();
@@ -587,6 +593,24 @@
         canvas.requestRenderAll();
     }
 
+    // Is de gebruiker aan het typen (invoerveld of tekst op canvas)?
+    function isTyping() {
+        const el = document.activeElement;
+        if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return true;
+        const a = canvas.getActiveObject();
+        return !!(a && a.isEditing);
+    }
+
+    // Roteer selectie 90 graden (sneltoets R)
+    function rotateSelected() {
+        const a = canvas.getActiveObject();
+        if (!a || a.lockRotation) return;
+        a.rotate(((a.angle || 0) + 90) % 360);
+        a.setCoords();
+        canvas.requestRenderAll();
+        saveState();
+    }
+
     function setupAutoSave() {
         canvas.on('object:added', saveState);
         canvas.on('object:modified', saveState);
@@ -606,11 +630,11 @@
             });
         } catch(e) {
             console.error("Kon opgeslagen data niet laden", e);
-            historyStack.push(JSON.stringify(canvas.toJSON(['cadType'])));
+            historyStack.push(JSON.stringify(canvas.toJSON(['cadType','symbolType'])));
             setupAutoSave();
         }
     } else {
-        historyStack.push(JSON.stringify(canvas.toJSON(['cadType'])));
+        historyStack.push(JSON.stringify(canvas.toJSON(['cadType','symbolType'])));
         setupAutoSave();
     }
 
@@ -744,7 +768,9 @@
     }
 
     window.addEventListener('keydown', function(e) {
-        if (e.code === 'Space' && document.activeElement.tagName !== 'INPUT') {
+        if (isTyping()) return; // Geen sneltoetsen tijdens typen
+        if (e.code === 'Space') {
+            e.preventDefault();
             spacePressed = true;
             if(currentTool !== 'pan') {
                 canvas.setCursor('grab');
@@ -755,7 +781,7 @@
             deleteSelected();
         }
         // Rotereren met R
-        if ((e.key === 'r' || e.key === 'R') && document.activeElement.tagName !== 'INPUT') {
+        if ((e.key === 'r' || e.key === 'R') && !e.ctrlKey && !e.metaKey) {
             rotateSelected();
         }
         // Ctrl+Z (of Cmd+Z op Mac)
@@ -764,13 +790,20 @@
             undo();
         }
         if (e.key === 'Enter' || e.key === 'Escape') {
-            if (currentTool === 'area' && areaPoints.length > 2) finishArea();
+            if (currentTool === 'area') {
+                if (areaPoints.length > 2) finishArea(); else cancelArea();
+            }
+        }
+        // Groeperen / Degroeperen (Ctrl+G / Ctrl+Shift+G)
+        if ((e.ctrlKey || e.metaKey) && (e.key === 'g' || e.key === 'G')) {
+            e.preventDefault();
+            e.shiftKey ? ungroupSelected() : groupSelected();
         }
         // Copy / Paste (Ctrl+C / Ctrl+V)
-        if ((e.ctrlKey || e.metaKey) && (e.key === 'c' || e.key === 'C') && document.activeElement.tagName !== 'INPUT') {
+        if ((e.ctrlKey || e.metaKey) && (e.key === 'c' || e.key === 'C')) {
             copySelected();
         }
-        if ((e.ctrlKey || e.metaKey) && (e.key === 'v' || e.key === 'V') && document.activeElement.tagName !== 'INPUT') {
+        if ((e.ctrlKey || e.metaKey) && (e.key === 'v' || e.key === 'V')) {
             e.preventDefault(); // Voorkom browser-default
             pasteSelected();
         }
@@ -889,14 +922,14 @@
                     stroke: '#9ece6a', strokeWidth: 2, selectable: false, evented: false
                 });
                 areaLines.push(l);
-                canvas.add(l);
+                isUndoing = true; canvas.add(l); isUndoing = false;
             }
 
             activeLine = new fabric.Line([pointerX, pointerY, pointerX, pointerY], {
                 stroke: '#9ece6a', strokeWidth: 2, strokeDashArray: [5,5], selectable: false, evented: false
             });
             areaLines.push(activeLine);
-            canvas.add(activeLine);
+            isUndoing = true; canvas.add(activeLine); isUndoing = false;
             return;
         }
         
@@ -1101,6 +1134,22 @@
 
         if (isDrawingLine) {
             isDrawingLine = false;
+            // Verwijder per ongeluk geklikte objecten zonder afmeting
+            if (activeLine) {
+                let tooSmall = activeLine.type === 'line'
+                    ? Math.hypot(activeLine.x2 - activeLine.x1, activeLine.y2 - activeLine.y1) < 3
+                    : activeLine.type === 'circle' ? activeLine.radius < 2
+                    : (activeLine.width < 2 || activeLine.height < 2);
+                if (tooSmall) {
+                    isUndoing = true;
+                    canvas.remove(activeLine);
+                    if (activeMeasureText) canvas.remove(activeMeasureText);
+                    isUndoing = false;
+                    activeLine = null; activeMeasureText = null;
+                    canvas.renderAll();
+                    return;
+                }
+            }
             if (activeLine && (currentTool === 'rect' || currentTool === 'circle')) {
                 activeLine.set({ selectable: true, evented: true });
             }
@@ -1153,8 +1202,48 @@
         }
     });
 
+    // Oppervlakte meting afronden: polygoon + m² label
+    function cancelArea() {
+        isUndoing = true;
+        areaLines.forEach(l => canvas.remove(l));
+        isUndoing = false;
+        areaLines = []; areaPoints = [];
+        activeLine = null; isDrawingLine = false;
+        canvas.requestRenderAll();
+    }
+
+    function finishArea() {
+        // Dubbelklik voegt dubbele punten toe: filter punten die (bijna) samenvallen
+        let pts = areaPoints.filter((p, i, arr) => i === 0 || Math.hypot(p.x - arr[i-1].x, p.y - arr[i-1].y) > 2);
+        cancelArea();
+        if (pts.length < 3) return;
+
+        let a = 0, cx = 0, cy = 0;
+        for (let i = 0; i < pts.length; i++) {
+            let j = (i + 1) % pts.length;
+            a += pts[i].x * pts[j].y - pts[j].x * pts[i].y;
+            cx += pts[i].x; cy += pts[i].y;
+        }
+        let areaPx = Math.abs(a) / 2;
+        let scale = parseFloat(document.getElementById('scaleInput').value) || 100;
+        let m2 = areaPx / (scale * scale);
+
+        let polygon = new fabric.Polygon(pts, {
+            fill: 'rgba(158, 206, 106, 0.2)', stroke: '#9ece6a', strokeWidth: 2, objectCaching: false
+        });
+        let label = new fabric.Text(m2.toFixed(2) + ' m²', {
+            left: cx / pts.length, top: cy / pts.length, originX: 'center', originY: 'center',
+            fontSize: parseInt(document.getElementById('fontSize').value) || 20,
+            fill: '#9ece6a', backgroundColor: 'rgba(26, 27, 38, 0.85)'
+        });
+        let group = new fabric.Group([polygon, label], { cadType: 'text', selectable: false, evented: false });
+        canvas.add(group); // object:added slaat de staat op
+        canvas.requestRenderAll();
+    }
+
     // 2. Switchen van Modus & Gereedschap
     function switchTool(toolName) {
+        if (toolName !== 'area' && areaLines.length) cancelArea();
         currentTool = toolName;
         
         // Deactiveer alle actieve buttons in de zijbalk
@@ -1182,11 +1271,11 @@
         // Selecteerbaarheid aanpassen op basis van modus
         if (toolName === 'select') {
             canvas.selection = true;
-            canvas.forEachObject(o => { o.selectable = true; o.evented = true; });
+            canvas.forEachObject(o => { if (!gridLines.includes(o) && o.visible !== false) { o.selectable = true; o.evented = true; } });
             canvas.setCursor('default');
         } else {
             canvas.selection = false;
-            canvas.forEachObject(o => { o.selectable = false; o.evented = false; });
+            canvas.forEachObject(o => { if (!gridLines.includes(o)) { o.selectable = false; o.evented = false; } });
             if(toolName === 'pan') canvas.setCursor('grab');
             else canvas.setCursor('crosshair');
         }
@@ -1309,7 +1398,8 @@
                 cornerColor: 'white',
                 cornerSize: 8,
                 transparentCorners: false,
-                cadType: 'symbol'
+                cadType: 'symbol',
+                symbolType: type
             });
             canvas.add(symbolGroup);
             canvas.setActiveObject(symbolGroup);
@@ -1381,11 +1471,14 @@
         
         if (file.name.endsWith('.json')) {
             reader.onload = function(f) {
+                isUndoing = true;
                 canvas.loadFromJSON(f.target.result, function() {
+                    isUndoing = false;
+                    gridLines = [];
+                    if (gridEnabled) updateVisualGrid();
+                    switchTool(currentTool);
                     canvas.renderAll();
-                    historyStack.push(JSON.stringify(canvas.toJSON(['cadType'])));
                     saveState();
-                    updateStatus();
                 });
             };
             reader.readAsText(file);
@@ -1422,11 +1515,12 @@
     function deleteSelected() {
         let activeObjects = canvas.getActiveObjects();
         if (activeObjects && activeObjects.length > 0) {
-            activeObjects.forEach(obj => {
-                canvas.remove(obj);
-            });
+            isUndoing = true;
             canvas.discardActiveObject();
+            activeObjects.forEach(obj => canvas.remove(obj));
+            isUndoing = false;
             canvas.renderAll();
+            saveState();
         }
     }
 
@@ -1463,13 +1557,13 @@
 
     function toggleLayer(type, isVisible) {
         if (type === 'bg' && canvas.backgroundImage) {
-            canvas.backgroundImage.opacity = isVisible ? 1 : 0;
+            canvas.backgroundImage.visible = isVisible;
         } else {
             canvas.getObjects().forEach(obj => {
                 if (obj.cadType === type) {
-                    obj.opacity = isVisible ? 1 : 0;
-                    obj.evented = isVisible;
-                    obj.selectable = isVisible;
+                    obj.visible = isVisible;
+                    obj.evented = isVisible && currentTool === 'select';
+                    obj.selectable = isVisible && currentTool === 'select';
                 }
             });
         }
@@ -1495,7 +1589,7 @@
     });
 
     document.getElementById('saveProjectBtn').addEventListener('click', () => {
-        const json = JSON.stringify(canvas.toJSON(['cadType'])); 
+        const json = JSON.stringify(canvas.toJSON(['cadType','symbolType'])); 
         const blob = new Blob([json], {type: "application/json"});
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
