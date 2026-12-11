@@ -296,13 +296,14 @@
                 <button onclick="detectWalls()">3. 🧱 Muren herkennen (beta)</button>
                 <details class="hint">
                     <summary>Instellingen herkenning</summary>
+                    <label style="display:flex; align-items:center; gap:5px; margin-bottom:8px;"><input type="checkbox" id="wallAuto" checked> Automatisch instellen</label>
                     <div class="input-group">
                         <label for="wallThreshold">Donkerte (<span id="wallThrVal">140</span>):</label>
                         <input type="range" id="wallThreshold" min="40" max="230" value="140" oninput="document.getElementById('wallThrVal').innerText=this.value">
                     </div>
                     <div class="input-group">
-                        <label for="wallMinThick">Min. muurdikte (<span id="wallMinVal">4</span> px):</label>
-                        <input type="range" id="wallMinThick" min="2" max="20" value="4" oninput="document.getElementById('wallMinVal').innerText=this.value">
+                        <label for="wallMinThick">Min. muurdikte (<span id="wallMinVal">3</span> px):</label>
+                        <input type="range" id="wallMinThick" min="2" max="20" value="3" oninput="document.getElementById('wallMinVal').innerText=this.value">
                     </div>
                     <div class="input-group">
                         <label for="wallMerge">Dubbele lijnen samenvoegen (<span id="wallMergeVal">8</span> px):</label>
@@ -310,7 +311,9 @@
                     </div>
                     Binnenmuren als twee dunne lijnen? Zet "samenvoegen" ongeveer op de afstand tussen die lijnen.
                 </details>
-                <p class="hint" style="margin:0;">4. Teken de rest na met 🧱 Muur, deuren, ramen en 📐 Ruimte (m²). Klopt een muur niet? Selecteer en verwijder hem.</p>
+                <button onclick="convertToDrawing()" style="background-color: var(--accent); color: #1a1b26; font-weight: bold;">4. ✨ Omzetten naar bouwtekening</button>
+                <p class="hint" style="margin:0;">Maakt in één keer muren, ramen, maatvoering, schaalstok en titelblok, en verbergt de achtergrond.</p>
+                <p class="hint" style="margin:0;">5. Maak hem af met 🚪 Deur tekenen en 📐 Ruimte (m²). Klopt een muur niet? Selecteer hem en sleep de bolletjes, of verwijder hem.</p>
                 <button class="danger-btn" onclick="removeBackground()">🗑️ Achtergrond verwijderen</button>
             </div>
         </div>
@@ -320,6 +323,9 @@
             <div class="btn-grid">
                 <button id="tool-select" class="active" onclick="switchTool('select')">Selecteer</button>
                 <button id="tool-wall" onclick="switchTool('wall')">🧱 Muur</button>
+                <button id="tool-window" onclick="switchTool('window')">🪟 Raam tekenen</button>
+                <button id="tool-door" onclick="switchTool('door')">🚪 Deur tekenen</button>
+                <button id="tool-railing" onclick="switchTool('railing')">▥ Balkonhek</button>
                 <button id="tool-stair" onclick="switchTool('stair')">🪜 Trap tekenen</button>
                 <button id="tool-pan" onclick="switchTool('pan')">Pan / Versleep</button>
                 <button id="tool-line" onclick="switchTool('line')">Rechte Lijn</button>
@@ -387,6 +393,13 @@
                 <input type="number" id="wallThickness" value="10" min="1" max="100" style="padding:4px">
             </div>
             <div class="input-group">
+                <label for="wallType">Soort muur:</label>
+                <select id="wallType">
+                    <option value="#1a1a1a">Dragend / buitenmuur (zwart)</option>
+                    <option value="#555555">Binnenwand (grijs)</option>
+                </select>
+            </div>
+            <div class="input-group">
                 <label style="display:flex; align-items:center; gap:5px;"><input type="checkbox" id="snapObjectsCheck" checked> Object Snapping</label>
             </div>
         </div>
@@ -413,6 +426,27 @@
     </div>
 
     <div class="sidebar right-sidebar">
+        <div class="panel-section" id="wallPanel" style="display:none; border-color: var(--accent);">
+            <div class="panel-title">Muur bewerken</div>
+            <p class="hint">Sleep de ronde bolletjes aan de uiteinden om de muur langer, korter of schuiner te maken. Shift = recht.</p>
+            <div class="input-group">
+                <label for="wallLenInput">Lengte (cm):</label>
+                <input type="number" id="wallLenInput" min="1" style="padding:4px" onchange="setWallLength(this.value)">
+            </div>
+            <div class="input-group">
+                <label for="wallThickInput">Dikte (cm):</label>
+                <input type="number" id="wallThickInput" min="1" style="padding:4px" onchange="setWallThickness(this.value)">
+            </div>
+            <div class="input-group">
+                <label for="wallTypeInput">Soort:</label>
+                <select id="wallTypeInput" onchange="setWallColor(this.value)">
+                    <option value="#1a1a1a">Dragend / buitenmuur (zwart)</option>
+                    <option value="#555555">Binnenwand (grijs)</option>
+                </select>
+            </div>
+            <button class="danger-btn" onclick="deleteSelected()">🗑️ Muur verwijderen</button>
+        </div>
+
         <div class="input-group" style="background: var(--panel-bg); padding: 10px; border-radius: 6px; border: 1px solid var(--border-color); margin-bottom: 10px;">
             <label for="symbolScale">Grootte installatiesymbolen (<span id="symScaleVal">100</span>%):</label>
             <input type="range" id="symbolScale" min="50" max="200" value="100" oninput="document.getElementById('symScaleVal').innerText=this.value">
@@ -450,6 +484,9 @@
                 <button class="stamp-btn" onclick="addSymbol('deur-dubbel')">🚪🚪 Dubbele deur</button>
                 <button class="stamp-btn" onclick="addSymbol('schuifdeur')">↔️ Schuifdeur</button>
                 <button class="stamp-btn" onclick="addSymbol('raam')">🪟 Raam (120 cm)</button>
+                <button class="stamp-btn" onclick="addSymbol('kolom')">⬛ Kolom (30×30)</button>
+                <button class="stamp-btn" onclick="addSymbol('berging')">🗃️ Berging / kast (K)</button>
+                <button class="stamp-btn" onclick="addSymbol('entree')">◀ Entree-pijl</button>
                 <button class="stamp-btn" onclick="addSymbol('trap')">🪜 Rechte trap</button>
                 <button class="stamp-btn" onclick="addSymbol('trap-kwart')">🪜 Kwarttrap (met draai)</button>
                 <button class="stamp-btn" onclick="addSymbol('wenteltrap')">🌀 Wenteltrap</button>
@@ -464,6 +501,9 @@
                 <button class="stamp-btn" onclick="addSymbol('douche')">🚿 Douche</button>
                 <button class="stamp-btn" onclick="addSymbol('bad')">🛁 Bad</button>
                 <button class="stamp-btn" onclick="addSymbol('aanrecht')">🍳 Aanrecht met kookplaat</button>
+                <button class="stamp-btn" onclick="addSymbol('spoelbak')">🚰 Keukenkast met spoelbak</button>
+                <button class="stamp-btn" onclick="addSymbol('kookplaat')">🔥 Keukenkast met kookplaat</button>
+                <button class="stamp-btn" onclick="addSymbol('keukenkast')">▭ Keukenkast (60 cm)</button>
                 <button class="stamp-btn" onclick="addSymbol('koelkast')">🧊 Koelkast</button>
                 <button class="stamp-btn" onclick="addSymbol('wasmachine')">🫧 Wasmachine / droger</button>
             </div>
@@ -516,6 +556,11 @@
             <div class="panel-title">Hulpmiddelen</div>
             <button class="btn-full" onclick="generateLegend()">📝 Genereer Legenda</button>
             <div style="display: flex; gap: 8px; margin-top: 8px;">
+                <button style="flex:1;" onclick="addTitleBlock()">🏷️ Titelblok</button>
+                <button style="flex:1;" onclick="addScaleBar()">📏 Schaalstok</button>
+            </div>
+            <button class="btn-full" style="width:100%; margin-top:8px;" onclick="addSymbol('noordpijl')">🧭 Noordpijl</button>
+            <div style="display: flex; gap: 8px; margin-top: 8px;">
                 <button style="flex:1;" onclick="generateBOM()">📋 Toon BOM</button>
                 <button style="flex:1; background-color: var(--success); color: #111;" onclick="exportBOMCSV()">💾 CSV</button>
             </div>
@@ -537,6 +582,9 @@
             <li><b>Ctrl + G / Ctrl + Shift + G:</b> Groeperen / Degroeperen</li>
             <li><b>R:</b> Object 90 graden roteren</li>
             <li><b>M:</b> Object spiegelen (bijv. trap of deur andersom)</li>
+            <li><b>Shift + M:</b> Deur naar de andere kant laten draaien</li>
+            <li><b>Muur bewerken:</b> selecteer een muur en sleep de bolletjes aan de uiteinden, of typ lengte/dikte rechts</li>
+            <li><b>Raam / deur / balkonhek tekenen:</b> trek een lijn over een muur; ze klikken vast op de muur</li>
             <li><b>Trap tekenen:</b> sleep een rechthoek; de lange kant is de looprichting</li>
             <li><b>Ctrl + V met een afbeelding:</b> plattegrond als achtergrond plakken</li>
             <li><b>Afbeelding slepen:</b> op het tekenvlak loslaten om te laden</li>
@@ -553,6 +601,7 @@
     <button onclick="contextAction('clone')">Kopiëren</button>
     <button onclick="contextAction('rotate')">↻ Draaien (R)</button>
     <button onclick="contextAction('flip')">⇋ Spiegelen (M)</button>
+    <button onclick="contextAction('flipY')">⇅ Andere kant op (Shift+M)</button>
     <button onclick="contextAction('delete')" class="danger-btn">Verwijderen</button>
 </div>
 
@@ -627,6 +676,7 @@
                 canvas.backgroundImage = bgImage;
             }
             if (!canvas.backgroundColor) canvas.backgroundColor = '#ffffff';
+            canvas.getObjects().forEach(attachLineControls);
             isUndoing = false;
             gridLines = []; // loadFromJSON heeft de rasterlijnen gewist
             if (gridEnabled) updateVisualGrid();
@@ -754,13 +804,156 @@
     }
 
     // Spiegelen (sneltoets M)
-    function flipSelected() {
+    function flipSelected(vertical) {
         const a = canvas.getActiveObject();
         if (!a || a.lockScalingX) return;
-        a.set('flipX', !a.flipX);
+        if (vertical) a.set('flipY', !a.flipY); else a.set('flipX', !a.flipX);
         a.setCoords();
         canvas.requestRenderAll();
         saveState();
+    }
+
+    // ---------- Muren bewerken: sleepbare eindpunten ----------
+    function makeEndControl(idx) {
+        return new fabric.Control({
+            cursorStyle: 'crosshair',
+            actionName: 'muureind',
+            sizeX: 16, sizeY: 16, touchSizeX: 24, touchSizeY: 24,
+            positionHandler: (dim, finalMatrix, obj) => {
+                const pts = lineEndpoints(obj);
+                return fabric.util.transformPoint(pts[idx], obj.canvas.viewportTransform);
+            },
+            actionHandler: (eventData, transform, x, y) => {
+                const obj = transform.target;
+                const pts = lineEndpoints(obj);
+                const other = pts[1 - idx];
+                let px = x, py = y;
+                if (gridEnabled) { px = Math.round(px / gridSize) * gridSize; py = Math.round(py / gridSize) * gridSize; }
+                if (eventData.shiftKey) {
+                    if (Math.abs(px - other.x) > Math.abs(py - other.y)) py = other.y; else px = other.x;
+                } else if (!gridEnabled && document.getElementById('snapObjectsCheck').checked) {
+                    const sp = snapToEndpoints(px, py, obj); px = sp.x; py = sp.y;
+                }
+                const a = idx === 0 ? { x: px, y: py } : other, b = idx === 0 ? other : { x: px, y: py };
+                obj.set({ angle: 0, scaleX: 1, scaleY: 1, flipX: false, flipY: false, x1: a.x, y1: a.y, x2: b.x, y2: b.y });
+                obj.setCoords();
+                updateWallPanel();
+                statusBar.innerText = `Lengte: ${(Math.hypot(b.x - a.x, b.y - a.y) / getScale() * 100).toFixed(0)} cm | Shift = recht`;
+                return true;
+            },
+            render: (ctx, left, top) => {
+                ctx.save();
+                ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#2a6df4'; ctx.lineWidth = 2.5;
+                ctx.beginPath(); ctx.arc(left, top, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+                ctx.restore();
+            }
+        });
+    }
+    const END_CONTROLS = { p1: makeEndControl(0), p2: makeEndControl(1) };
+    function attachLineControls(o) {
+        if (o && o.type === 'line' && (o.cadType === 'wall' || o.cadType === 'pipe')) {
+            o.controls = END_CONTROLS;
+            o.hasBorders = false;
+            o.borderColor = '#2a6df4';
+        }
+    }
+    canvas.on('object:added', e => {
+        attachLineControls(e.target);
+        // Tijdens het tekenen mogen nieuwe objecten niet meegesleept worden; 'Selecteer' maakt ze weer pakbaar
+        if (currentTool !== 'select' && !e.target.excludeFromExport) { e.target.selectable = false; e.target.evented = false; }
+    });
+
+    const isWall = o => o && o.type === 'line' && o.cadType === 'wall';
+    function updateWallPanel() {
+        const o = canvas.getActiveObject();
+        const panel = document.getElementById('wallPanel');
+        if (!isWall(o)) { panel.style.display = 'none'; return; }
+        panel.style.display = '';
+        const [a, b] = lineEndpoints(o);
+        const lenInput = document.getElementById('wallLenInput'), thickInput = document.getElementById('wallThickInput');
+        if (document.activeElement !== lenInput) lenInput.value = Math.round(Math.hypot(b.x - a.x, b.y - a.y) / getScale() * 100);
+        if (document.activeElement !== thickInput) thickInput.value = Math.round(o.strokeWidth * (o.scaleY || 1) / getScale() * 100);
+        const sel = document.getElementById('wallTypeInput');
+        sel.value = [...sel.options].some(op => op.value === o.stroke) ? o.stroke : '#1a1a1a';
+    }
+    ['selection:created', 'selection:updated', 'selection:cleared', 'object:modified'].forEach(ev => canvas.on(ev, updateWallPanel));
+
+    function setWallLength(cm) {
+        const o = canvas.getActiveObject();
+        const v = parseFloat(cm);
+        if (!isWall(o) || !(v > 0)) return;
+        const [a, b] = lineEndpoints(o);
+        const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+        const L = v / 100 * getScale();
+        o.set({ angle: 0, scaleX: 1, scaleY: 1, flipX: false, flipY: false, x1: a.x, y1: a.y, x2: a.x + (b.x - a.x) / len * L, y2: a.y + (b.y - a.y) / len * L });
+        o.setCoords(); canvas.requestRenderAll(); saveState(); updateWallPanel();
+    }
+    function setWallThickness(cm) {
+        const o = canvas.getActiveObject();
+        const v = parseFloat(cm);
+        if (!isWall(o) || !(v > 0)) return;
+        o.set({ strokeWidth: v / 100 * getScale(), scaleY: 1 });
+        o.setCoords(); canvas.requestRenderAll(); saveState();
+    }
+    function setWallColor(c) {
+        const o = canvas.getActiveObject();
+        if (!isWall(o)) return;
+        o.set('stroke', c); canvas.requestRenderAll(); saveState();
+    }
+
+    // Punt vastklikken op de middellijn van een muur (voor ramen, deuren en hekken)
+    function snapToWall(x, y) {
+        let best = null, bd = Infinity;
+        canvas.getObjects().forEach(o => {
+            if (!isWall(o) || o.visible === false) return;
+            const [a, b] = lineEndpoints(o);
+            const dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy;
+            if (!l2) return;
+            const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / l2));
+            const px = a.x + t * dx, py = a.y + t * dy, d = Math.hypot(x - px, y - py);
+            const tol = o.strokeWidth / 2 + 10 / canvas.getZoom();
+            if (d < tol && d < bd) { bd = d; best = { x: px, y: py, wall: o, a, b }; }
+        });
+        return best;
+    }
+
+    // Raam, deur of balkonhek langs een lijn van A naar B, met de dikte van de muur
+    function placeLocal(els, cx, cy, deg, props) {
+        const g = new fabric.Group(els, props);
+        const c = g.getCenterPoint();
+        const target = fabric.util.rotatePoint(new fabric.Point(c.x + cx, c.y + cy), new fabric.Point(cx, cy), fabric.util.degreesToRadians(deg));
+        g.set({ angle: deg });
+        g.setPositionByOrigin(target, 'center', 'center');
+        g.setCoords();
+        return g;
+    }
+    function buildOpening(kind, ax, ay, bx, by, thickness) {
+        const INK = '#1a1a1a';
+        const L = Math.hypot(bx - ax, by - ay), deg = Math.atan2(by - ay, bx - ax) * 180 / Math.PI;
+        const t = thickness || wallPx();
+        const cx = (ax + bx) / 2, cy = (ay + by) / 2, h = L / 2;
+        const els = [];
+        if (kind === 'window') {
+            els.push(new fabric.Rect({ left: -h, top: -t / 2, width: L, height: t, fill: '#ffffff', stroke: INK, strokeWidth: 1.5 }));
+            els.push(new fabric.Line([-h, -t * 0.1, h, -t * 0.1], { stroke: INK, strokeWidth: 0.8 }));
+            els.push(new fabric.Line([-h, t * 0.1, h, t * 0.1], { stroke: INK, strokeWidth: 0.8 }));
+            return placeLocal(els, cx, cy, deg, { cadType: 'symbol', symbolType: 'raam' });
+        }
+        if (kind === 'railing') {
+            const n = Math.max(2, Math.round(L / (0.12 * getScale())));
+            els.push(new fabric.Rect({ left: -h, top: -t / 2, width: L, height: t, fill: '#ffffff', stroke: INK, strokeWidth: 1.5 }));
+            for (let i = 1; i < n; i++) els.push(new fabric.Line([-h + i * L / n, -t / 2, -h + i * L / n, t / 2], { stroke: INK, strokeWidth: 0.8 }));
+            return placeLocal(els, cx, cy, deg, { cadType: 'symbol', symbolType: 'hek' });
+        }
+        // deur: scharnier bij A, draait naar de bovenkant (Shift+M = andere kant)
+        // onzichtbaar vlak zodat het midden op de muur ligt: spiegelen houdt de deur in de muur
+        els.push(new fabric.Rect({ left: -h, top: -t / 2 - L, width: L, height: t + 2 * L, fill: 'rgba(0,0,0,0)', strokeWidth: 0 }));
+        els.push(new fabric.Rect({ left: -h, top: -t / 2, width: L, height: t, fill: '#ffffff', strokeWidth: 0 }));
+        els.push(new fabric.Line([-h, -t / 2, -h, t / 2], { stroke: INK, strokeWidth: 1.5 }));
+        els.push(new fabric.Line([h, -t / 2, h, t / 2], { stroke: INK, strokeWidth: 1.5 }));
+        els.push(new fabric.Line([-h, -t / 2, -h, -t / 2 - L], { stroke: INK, strokeWidth: 3 }));
+        els.push(new fabric.Path(`M ${h} ${-t / 2} A ${L} ${L} 0 0 0 ${-h} ${-t / 2 - L}`, { fill: '', stroke: INK, strokeWidth: 1, strokeDashArray: [5, 4] }));
+        return placeLocal(els, cx, cy, deg, { cadType: 'symbol', symbolType: 'deur' });
     }
 
     function setupAutoSave() {
@@ -911,7 +1104,7 @@
         if (e.key === 'Delete' || e.key === 'Backspace') {
             deleteSelected();
         }
-        if ((e.key === 'm' || e.key === 'M') && !e.ctrlKey && !e.metaKey) flipSelected();
+        if ((e.key === 'm' || e.key === 'M') && !e.ctrlKey && !e.metaKey) flipSelected(e.shiftKey);
         // Rotereren met R
         if ((e.key === 'r' || e.key === 'R') && !e.ctrlKey && !e.metaKey) {
             rotateSelected();
@@ -987,6 +1180,7 @@
         if (action === 'lock') { canvas.setActiveObject(contextTarget); toggleLock(); }
         if (action === 'rotate') { canvas.setActiveObject(contextTarget); rotateSelected(); }
         if (action === 'flip') { canvas.setActiveObject(contextTarget); flipSelected(); }
+        if (action === 'flipY') { canvas.setActiveObject(contextTarget); flipSelected(true); }
         if (action === 'clone') {
             contextTarget.clone(function(cloned) {
                 cloned.set({ left: cloned.left + 20, top: cloned.top + 20, evented: true });
@@ -1093,12 +1287,17 @@
         }
 
         // RECHTE LIJNEN, LEIDINGEN & MAATLIJN MODUS
-        if (currentTool === 'line' || currentTool === 'wall' || currentTool.startsWith('pipe-') || currentTool === 'measure') {
+        const isOpeningTool = ['window', 'door', 'railing'].includes(currentTool);
+        if (currentTool === 'line' || currentTool === 'wall' || currentTool.startsWith('pipe-') || currentTool === 'measure' || isOpeningTool) {
             isDrawingLine = true;
             
             let startX = gridEnabled ? Math.round(pointer.x / gridSize) * gridSize : pointer.x;
             let startY = gridEnabled ? Math.round(pointer.y / gridSize) * gridSize : pointer.y;
-            if (!gridEnabled && document.getElementById('snapObjectsCheck').checked) {
+            let hostWall = null;
+            if (isOpeningTool) {
+                const sw = snapToWall(pointer.x, pointer.y);
+                if (sw) { startX = sw.x; startY = sw.y; hostWall = sw; }
+            } else if (!gridEnabled && document.getElementById('snapObjectsCheck').checked) {
                 const sp = snapToEndpoints(startX, startY, null);
                 startX = sp.x; startY = sp.y;
             }
@@ -1111,8 +1310,9 @@
 
             // Definieer specifieke eigenschappen per leidingtype
             let lineCap = 'round';
-            if (currentTool === 'measure') { strokeColor = '#9ece6a'; strokeWidth = 2; strokeDash = [5, 5]; }
-            else if (currentTool === 'wall') { strokeColor = '#3a3a3a'; strokeWidth = wallPx(); lineCap = 'square'; }
+            if (currentTool === 'measure') { strokeColor = '#1a1a1a'; strokeWidth = 1; }
+            else if (isOpeningTool) { strokeColor = '#2a6df4'; strokeWidth = 2; strokeDash = [6, 4]; }
+            else if (currentTool === 'wall') { strokeColor = document.getElementById('wallType').value; strokeWidth = wallPx(); lineCap = 'square'; }
             else if (currentTool === 'pipe-electra') { strokeColor = '#fbdf11'; strokeWidth = 5; }
             else if (currentTool === 'pipe-koudwater') { strokeColor = '#00aaff'; strokeWidth = 4; }
             else if (currentTool === 'pipe-warmwater') { strokeColor = '#ff3333'; strokeWidth = 4; }
@@ -1134,16 +1334,18 @@
                 cadType: currentTool === 'measure' ? 'text' : (currentTool === 'wall' ? 'wall' : 'pipe'),
                 symbolType: currentTool === 'line' || currentTool === 'measure' ? undefined : currentTool
             });
+            activeLine.hostWall = hostWall;
             isUndoing = true;
             canvas.add(activeLine);
             
             if (currentTool === 'measure') {
-                activeMeasureText = new fabric.Text('0 m', {
+                activeMeasureText = new fabric.Text('0', {
                     left: startX,
                     top: startY - 15,
-                    fontSize: parseInt(document.getElementById('fontSize').value) || 14,
+                    fontSize: Math.max(10, Math.round(getScale() * 0.13)),
+                    fontFamily: 'Arial',
                     fill: strokeColor,
-                    backgroundColor: 'rgba(26, 27, 38, 0.85)',
+                    backgroundColor: 'rgba(255, 255, 255, 0.85)',
                     originX: 'center',
                     originY: 'center',
                     selectable: false,
@@ -1215,10 +1417,17 @@
                         }
                     }
                 });
-                if (!snapped && currentTool !== 'area') {
+                if (!snapped && currentTool !== 'area' && !activeLine.hostWall) {
                     const sp = snapToEndpoints(targetX, targetY, activeLine);
                     targetX = sp.x; targetY = sp.y;
                 }
+            }
+            // Raam/deur/hek: eindpunt blijft op dezelfde muur
+            if (activeLine.hostWall) {
+                const { a, b } = activeLine.hostWall;
+                const dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy;
+                const tt = Math.max(0, Math.min(1, ((targetX - a.x) * dx + (targetY - a.y) * dy) / l2));
+                targetX = a.x + tt * dx; targetY = a.y + tt * dy;
             }
 
             activeLine.set({ x2: targetX, y2: targetY });
@@ -1234,12 +1443,14 @@
                 let dist = Math.sqrt(dx*dx + dy*dy);
                 let angle = Math.atan2(dy, dx) * 180 / Math.PI;
                 if (angle > 90 || angle < -90) angle += 180; // Houd tekst leesbaar
-                let meters = (dist / (parseFloat(document.getElementById('scaleInput').value) || 100)).toFixed(2);
-
+                let mm = Math.round(dist / getScale() * 1000);
+                let ux = dist ? dx / dist : 1, uy = dist ? dy / dist : 0;
+                let nx = uy, ny = -ux; if (ny > 0 || (ny === 0 && nx > 0)) { nx = -nx; ny = -ny; } // tekst boven/links van de lijn
+                let off = activeMeasureText.fontSize * 0.8;
                 activeMeasureText.set({
-                    left: activeLine.x1 + dx / 2,
-                    top: activeLine.y1 + dy / 2 - 15,
-                    text: meters + ' m',
+                    left: activeLine.x1 + dx / 2 + nx * off,
+                    top: activeLine.y1 + dy / 2 + ny * off,
+                    text: String(mm),
                     angle: angle
                 });
             }
@@ -1299,8 +1510,20 @@
                     return;
                 }
             }
-            if (activeLine && (currentTool === 'rect' || currentTool === 'circle')) {
-                activeLine.set({ selectable: true, evented: true });
+            // Getekende lijn omzetten naar raam, deur of balkonhek
+            if (activeLine && ['window', 'door', 'railing'].includes(currentTool)) {
+                const l = activeLine;
+                isUndoing = true; canvas.remove(l); isUndoing = false;
+                activeLine = null;
+                const t = l.hostWall ? l.hostWall.wall.strokeWidth : wallPx();
+                const obj = buildOpening(currentTool, l.x1, l.y1, l.x2, l.y2, t);
+                canvas.add(obj);
+                updateStatus();
+                const cm = Math.round(Math.hypot(l.x2 - l.x1, l.y2 - l.y1) / getScale() * 100);
+                statusBar.innerText = (currentTool === 'door' ? `Deur van ${cm} cm getekend. M = scharnier andere kant, Shift+M = andere kant op draaien.`
+                                     : `${currentTool === 'window' ? 'Raam' : 'Balkonhek'} van ${cm} cm getekend.`) + (l.hostWall ? '' : ' (Tip: begin op een muur, dan klikt hij vast.)');
+                canvas.renderAll();
+                return;
             }
             // Getekende rechthoek omzetten naar een rechte trap
             if (activeLine && currentTool === 'stair') {
@@ -1325,24 +1548,24 @@
                 let dy = activeLine.y2 - activeLine.y1;
                 let angle = Math.atan2(dy, dx) * (180 / Math.PI);
 
-                let arrow1 = new fabric.Triangle({
-                    width: 12, height: 12, fill: activeLine.stroke,
-                    left: activeLine.x1, top: activeLine.y1,
-                    originX: 'center', originY: 'center', angle: angle - 90
+                // Architectonische maatlijn: schuine streepjes en korte hulplijnen
+                let len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len;
+                let tk = Math.max(5, getScale() * 0.06), ex = tk * 1.5;
+                let tx = (ux - uy) / Math.SQRT2 * tk, ty = (ux + uy) / Math.SQRT2 * tk;
+                let parts = [activeLine];
+                [[activeLine.x1, activeLine.y1], [activeLine.x2, activeLine.y2]].forEach(([px, py]) => {
+                    parts.push(new fabric.Line([px - tx, py - ty, px + tx, py + ty], { stroke: '#1a1a1a', strokeWidth: 1.6 }));
+                    parts.push(new fabric.Line([px + uy * ex, py - ux * ex, px - uy * ex, py + ux * ex], { stroke: '#1a1a1a', strokeWidth: 0.6 }));
                 });
-                let arrow2 = new fabric.Triangle({
-                    width: 12, height: 12, fill: activeLine.stroke,
-                    left: activeLine.x2, top: activeLine.y2,
-                    originX: 'center', originY: 'center', angle: angle + 90
-                });
-
                 activeLine.set({ selectable: true, evented: true });
                 activeMeasureText.set({ selectable: true, evented: true });
+                parts.push(activeMeasureText);
                 
-                let group = new fabric.Group([activeLine, arrow1, arrow2, activeMeasureText], {
+                let group = new fabric.Group(parts, {
                     selectable: true,
                     hasControls: true,
-                    cadType: 'text'
+                    cadType: 'text',
+                    symbolType: 'maat'
                 });
                 
                 isUndoing = true;
@@ -1391,17 +1614,15 @@
         let scale = parseFloat(document.getElementById('scaleInput').value) || 100;
         let m2 = areaPx / (scale * scale);
 
-        let polygon = new fabric.Polygon(pts, {
-            fill: 'rgba(158, 206, 106, 0.2)', stroke: '#9ece6a', strokeWidth: 2, objectCaching: false
-        });
+        // Onzichtbaar vlak (om te selecteren) met naam en oppervlakte in bouwtekening-stijl
+        let polygon = new fabric.Polygon(pts, { fill: 'rgba(0,0,0,0)', strokeWidth: 0, objectCaching: false });
         let roomName = (prompt('Naam van de ruimte (mag leeg blijven):', '') || '').trim();
-        let label = new fabric.Text((roomName ? roomName + '\n' : '') + m2.toFixed(2).replace('.', ',') + ' m²', {
-            textAlign: 'center',
-            left: cx / pts.length, top: cy / pts.length, originX: 'center', originY: 'center',
-            fontSize: parseInt(document.getElementById('fontSize').value) || 20,
-            fill: '#9ece6a', backgroundColor: 'rgba(26, 27, 38, 0.85)'
-        });
-        let group = new fabric.Group([polygon, label], { cadType: 'text', symbolType: 'ruimte', roomName: roomName + '|' + m2.toFixed(2), selectable: false, evented: false });
+        const fs = Math.max(10, Math.round(getScale() * 0.15));
+        let parts = [polygon];
+        const lx = cx / pts.length, ly = cy / pts.length;
+        if (roomName) parts.push(new fabric.Text(roomName.toUpperCase(), { left: lx, top: ly - fs * 0.6, originX: 'center', originY: 'center', fontSize: fs, fontWeight: 'bold', fontFamily: 'Arial', fill: '#1a1a1a', charSpacing: 60 }));
+        parts.push(new fabric.Text(m2.toFixed(1).replace('.', ',') + ' m²', { left: lx, top: roomName ? ly + fs * 0.6 : ly, originX: 'center', originY: 'center', fontSize: Math.round(fs * 0.85), fontFamily: 'Arial', fill: '#444444' }));
+        let group = new fabric.Group(parts, { cadType: 'text', symbolType: 'ruimte', roomName: roomName + '|' + m2.toFixed(2), selectable: false, evented: false });
         canvas.add(group); // object:added slaat de staat op
         canvas.requestRenderAll();
     }
@@ -1470,7 +1691,7 @@
         rookmelder: 'Rookmelder', lasdoos: 'Lasdoos', groepenkast: 'Meterkast / groepenkast',
         waterpunt: 'Wateraansluiting', radiator: 'Radiator', warmtepomp: 'Warmtepomp / CV',
         rj45: 'Data (RJ45)', wifi: 'WiFi access point', serverkast: 'Serverkast',
-        deur: 'Deur', 'deur-dubbel': 'Dubbele deur', schuifdeur: 'Schuifdeur', raam: 'Raam', trap: 'Trap', 'trap-kwart': 'Kwarttrap', wenteltrap: 'Wenteltrap',
+        deur: 'Deur', 'deur-dubbel': 'Dubbele deur', kolom: 'Kolom', berging: 'Berging / kast', entree: 'Entree', spoelbak: 'Keukenkast met spoelbak', kookplaat: 'Keukenkast met kookplaat', keukenkast: 'Keukenkast', noordpijl: 'Noordpijl', hek: 'Balkonhek', maat: 'Maatlijn', schuifdeur: 'Schuifdeur', raam: 'Raam', trap: 'Trap', 'trap-kwart': 'Kwarttrap', wenteltrap: 'Wenteltrap',
         toilet: 'Toilet', wastafel: 'Wastafel', douche: 'Douche', bad: 'Bad', aanrecht: 'Aanrecht',
         koelkast: 'Koelkast', wasmachine: 'Wasmachine / droger',
         bed: 'Bed 2-persoons', bed1: 'Bed 1-persoons', bank: 'Bank', eettafel: 'Eettafel', bureau: 'Bureau', kast: 'Kast',
@@ -1632,6 +1853,28 @@
                 els.push(new fabric.Path(`M ${m(0.5)} 0 A ${m(0.5)} ${m(0.5)} 0 1 1 0 ${-m(0.5)}`, { fill: '', stroke: INK, strokeWidth: 1.5 }));
                 els.push(new fabric.Triangle({ width: m(0.14), height: m(0.16), fill: INK, angle: 90, left: m(0.07), top: -m(0.5), originX: 'center', originY: 'center' }));
                 return { els };
+            }
+            case 'kolom':
+                return { els: [rect(0.3, 0.3, 0, 0, { fill: '#1a1a1a', stroke: '#1a1a1a' })] };
+            case 'berging':
+                return { els: [rect(0.6, 0.9, 0, 0, { fill: '#ffffff', strokeWidth: 1.2 }), line(-0.3, -0.45, 0.3, 0.45, { stroke: '#999', strokeWidth: 0.7 }), txt('K', 0.16, 0, 0, { backgroundColor: '#ffffff' })] };
+            case 'entree':
+                return { els: [new fabric.Triangle({ width: m(0.4), height: m(0.35), fill: '#1a1a1a', angle: -90, originX: 'center', originY: 'center' })] };
+            case 'spoelbak':
+                return { els: [rect(0.6, 0.6, 0, 0, { fill: '#ffffff', strokeWidth: 1.2 }), rect(0.4, 0.34, 0, 0.03, { rx: m(0.04), ry: m(0.04), strokeWidth: 1 }), new fabric.Circle(st({ radius: m(0.02), top: m(-0.2), fill: '#1a1a1a' }))] };
+            case 'kookplaat': {
+                const els = [rect(0.6, 0.6, 0, 0, { fill: '#ffffff', strokeWidth: 1.2 })];
+                [[-0.13, -0.13], [0.13, -0.13], [-0.13, 0.13], [0.13, 0.13]].forEach(([x, y]) => els.push(new fabric.Circle(st({ radius: m(0.09), left: m(x), top: m(y), strokeWidth: 1 }))));
+                return { els };
+            }
+            case 'keukenkast':
+                return { els: [rect(0.6, 0.6, 0, 0, { fill: '#ffffff', strokeWidth: 1.2 })] };
+            case 'noordpijl': {
+                const r = 0.45;
+                return { els: [
+                    new fabric.Circle(st({ radius: m(r), strokeWidth: 1.2 })),
+                    new fabric.Polygon([{ x: 0, y: -m(r) }, { x: m(0.15), y: m(0.2) }, { x: 0, y: m(0.08) }, { x: -m(0.15), y: m(0.2) }], { fill: '#1a1a1a', originX: 'center', originY: 'center', left: 0, top: -m(0.06) }),
+                    txt('N', 0.22, 0, -r - 0.2, { fontWeight: 'bold' })] };
             }
             case 'serverkast':
                 return { els: [
@@ -2009,7 +2252,11 @@
             }
             const next = [];
             for (const r of runs) {
-                const k = active.findIndex(a => Math.abs(a.ls - r[0]) <= tol && Math.abs(a.le - r[1]) <= tol);
+                // zelfde strook als de vorige rij grotendeels overlapt (hoeken mogen iets afwijken)
+                const k = active.findIndex(a => {
+                    const ov = Math.min(a.le, r[1]) - Math.max(a.ls, r[0]);
+                    return (Math.abs(a.ls - r[0]) <= tol && Math.abs(a.le - r[1]) <= tol) || ov >= 0.9 * Math.max(a.le - a.ls, r[1] - r[0]);
+                });
                 if (k >= 0) {
                     const a = active.splice(k, 1)[0];
                     a.ls = r[0]; a.le = r[1]; a.sumS += r[0]; a.sumE += r[1]; a.cnt++;
@@ -2026,75 +2273,258 @@
             .filter(a => a.t >= minT && a.t <= maxT && (a.e - a.s) >= Math.max(minLen, a.t * 2.5));
     }
 
-    function detectWalls() {
-        if (!bgImage) { alert('Laad eerst een plattegrond (stap 1).'); return; }
-        statusBar.innerText = 'Muren zoeken...';
-        setTimeout(() => {
-            const el = bgImage.getElement();
-            const iw = bgImage.width, ih = bgImage.height;
-            const f = Math.min(1, 2500 / Math.max(iw, ih)); // grote afbeeldingen verkleinen voor snelheid
-            const W = Math.round(iw * f), H = Math.round(ih * f);
+    // Rekent muren uit de achtergrond; geeft lijnstukken in tekening-coördinaten terug
+    function computeWalls(opts) {
+        const el = bgImage.getElement();
+        const iw = bgImage.width, ih = bgImage.height;
+        const f = Math.min(1, 2500 / Math.max(iw, ih)); // grote afbeeldingen verkleinen voor snelheid
+        const W = Math.round(iw * f), H = Math.round(ih * f);
+        if (!computeWalls.cache || computeWalls.cache.el !== el || computeWalls.cache.W !== W) {
             const c = document.createElement('canvas');
             c.width = W; c.height = H;
             const ctx = c.getContext('2d', { willReadFrequently: true });
             ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
             ctx.drawImage(el, 0, 0, W, H);
-            const d = ctx.getImageData(0, 0, W, H).data;
+            const d = ctx.getImageData(0, 0, W, H).data, lum = new Uint8Array(W * H);
+            for (let i = 0; i < W * H; i++) lum[i] = 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2];
+            computeWalls.cache = { el, W, lum };
+        }
+        const lum = computeWalls.cache.lum;
+        const thr = opts.thr, merge = Math.round(opts.merge * f);
+        let minT = Math.max(2, Math.round(opts.minT * f));
+        let maxT = Math.max(minT * 10, Math.round(Math.max(W, H) / 25));
+        // Is de schaal ingesteld? Dan alleen realistische muurdiktes (5 - 45 cm)
+        const pxPerM = getScale() / bgImage.scaleX * f; // afbeeldingspixels per meter
+        if (getScale() !== 100) { minT = Math.max(minT, Math.round(0.05 * pxPerM)); maxT = Math.max(minT + 1, Math.round(0.45 * pxPerM)); }
 
-            const thr = +document.getElementById('wallThreshold').value;
-            const minT = Math.max(2, Math.round(+document.getElementById('wallMinThick').value * f));
-            const merge = Math.round(+document.getElementById('wallMerge').value * f);
+        let mask = new Uint8Array(W * H);
+        for (let i = 0; i < W * H; i++) mask[i] = lum[i] < thr ? 1 : 0;
+        const orig = mask;
+        // Dubbele lijnen (binnenmuren) samenvoegen: sluiten = uitzetten, dan krimpen
+        if (merge > 0) mask = morph(morph(mask, W, H, merge + 1, false), W, H, merge + 1, true);
+        // Dunne dingen (tekst, maatlijnen, arcering) weghalen: openen = krimpen, dan uitzetten
+        const k = Math.max(1, minT % 2 ? minT : minT - 1); // nooit breder dan de dunste muur
+        mask = morph(morph(mask, W, H, k, true), W, H, k, false);
 
-            let mask = new Uint8Array(W * H);
-            for (let i = 0; i < W * H; i++) {
-                const lum = 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2];
-                mask[i] = lum < thr ? 1 : 0;
+        const minLen = Math.max(12, Math.round(Math.max(W, H) / 60), getScale() !== 100 ? Math.round(0.3 * pxPerM) : 0);
+        // Echte muren hebben een doorlopende rand; tekst en arcering niet
+        const solidEdge = (a, horiz) => {
+            const len = Math.round(a.e - a.s);
+            for (let n = Math.max(0, a.n1 - 1); n <= Math.min((horiz ? H : W) - 1, a.n1 + a.t); n++) {
+                let dark = 0;
+                for (let i = Math.round(a.s); i < Math.round(a.e); i++) dark += orig[horiz ? n * W + i : i * W + n];
+                if (dark >= len * 0.85) return true;
             }
-            const orig = mask;
-            // Dubbele lijnen (binnenmuren) samenvoegen: sluiten = uitzetten, dan krimpen
-            if (merge > 0) mask = morph(morph(mask, W, H, merge + 1, false), W, H, merge + 1, true);
-            // Dunne dingen (tekst, maatlijnen, arcering) weghalen: openen = krimpen, dan uitzetten
-            const k = minT % 2 ? minT : minT + 1;
-            mask = morph(morph(mask, W, H, k, true), W, H, k, false);
+            return false;
+        };
+        const hs = findStrips(mask, W, H, true, minLen, minT, maxT).filter(a => solidEdge(a, true));
+        const vs = findStrips(mask, W, H, false, minLen, minT, maxT).filter(a => solidEdge(a, false));
 
-            const minLen = Math.max(12, Math.round(Math.max(W, H) / 60));
-            const maxT = Math.max(minT * 10, Math.round(Math.max(W, H) / 25));
-            // Echte muren hebben een doorlopende rand; tekst en arcering niet
-            const solidEdge = (a, horiz) => {
-                const len = Math.round(a.e - a.s);
-                for (let n = Math.max(0, a.n1 - 1); n <= Math.min((horiz ? H : W) - 1, a.n1 + a.t); n++) {
-                    let dark = 0;
-                    for (let i = Math.round(a.s); i < Math.round(a.e); i++) dark += orig[horiz ? n * W + i : i * W + n];
-                    if (dark >= len * 0.85) return true;
-                }
-                return false;
-            };
-            const hs = findStrips(mask, W, H, true, minLen, minT, maxT).filter(a => solidEdge(a, true));
-            const vs = findStrips(mask, W, H, false, minLen, minT, maxT).filter(a => solidEdge(a, false));
+        const tx = v => bgImage.left + v / f * bgImage.scaleX;
+        const ty = v => bgImage.top + v / f * bgImage.scaleY;
+        const thick = t => t / f * bgImage.scaleX;
+        const out = [];
+        hs.forEach(a => { const y = ty(a.n1 + a.t / 2); out.push({ x1: tx(a.s), y1: y, x2: tx(a.e), y2: y, t: thick(a.t) }); });
+        vs.forEach(a => { const x = tx(a.n1 + a.t / 2); out.push({ x1: x, y1: ty(a.s), x2: x, y2: ty(a.e), t: thick(a.t) }); });
+        return out;
+    }
 
-            const tx = v => bgImage.left + v / f * bgImage.scaleX;
-            const ty = v => bgImage.top + v / f * bgImage.scaleY;
-            const thick = t => t / f * bgImage.scaleX;
-            const walls = [];
-            const mk = (x1, y1, x2, y2, t) => new fabric.Line([x1, y1, x2, y2], {
-                stroke: '#3a3a3a', strokeWidth: t, strokeLineCap: 'butt', originX: 'center', originY: 'center',
-                cadType: 'wall', symbolType: 'wall', selectable: currentTool === 'select', evented: currentTool === 'select'
-            });
-            hs.forEach(a => { const y = ty(a.n1 + a.t / 2); walls.push(mk(tx(a.s), y, tx(a.e), y, thick(a.t))); });
-            vs.forEach(a => { const x = tx(a.n1 + a.t / 2); walls.push(mk(x, ty(a.s), x, ty(a.e), thick(a.t))); });
+    // Kies automatisch de instellingen: muren zijn meestal het donkerst op een plattegrond.
+    // Begin donker en ga pas lichter als er te weinig muur gevonden wordt.
+    function wallRatio(ws) {
+        if (ws.length < 4) return 0;
+        let L = 0, x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+        ws.forEach(w => { L += Math.hypot(w.x2 - w.x1, w.y2 - w.y1); x0 = Math.min(x0, w.x1, w.x2); x1 = Math.max(x1, w.x1, w.x2); y0 = Math.min(y0, w.y1, w.y2); y1 = Math.max(y1, w.y1, w.y2); });
+        return L / (2 * ((x1 - x0) + (y1 - y0)) || 1); // totale muurlengte t.o.v. de omtrek
+    }
+    function autoWallSettings() {
+        const minT = +document.getElementById('wallMinThick').value, um = +document.getElementById('wallMerge').value || 8;
+        let best = null;
+        for (const thr of [70, 100, 130, 160]) {
+            for (const merge of [0, um]) {
+                const ratio = wallRatio(computeWalls({ thr, minT, merge }));
+                if (ratio >= 1.3) return { thr, merge, minT };          // genoeg muur gevonden: klaar
+                if (!best || ratio > best.ratio) best = { thr, merge, minT, ratio };
+            }
+        }
+        return best;
+    }
+    function segDist(a, b) {
+        const pd = (px, py, s) => { const dx = s.x2 - s.x1, dy = s.y2 - s.y1, l2 = dx * dx + dy * dy || 1; const t = Math.max(0, Math.min(1, ((px - s.x1) * dx + (py - s.y1) * dy) / l2)); return Math.hypot(px - s.x1 - t * dx, py - s.y1 - t * dy); };
+        return Math.min(pd(a.x1, a.y1, b), pd(a.x2, a.y2, b), pd(b.x1, b.y1, a), pd(b.x2, b.y2, a));
+    }
+
+    // Twee dunne evenwijdige lijnen vlak naast elkaar op de buitenrand = raam of balkonhek
+    function splitWindowPairs(ws) {
+        if (ws.length < 4) return { walls: ws, windows: [] };
+        const m = getScale();
+        let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+        ws.forEach(w => { x0 = Math.min(x0, w.x1, w.x2); x1 = Math.max(x1, w.x1, w.x2); y0 = Math.min(y0, w.y1, w.y2); y1 = Math.max(y1, w.y1, w.y2); });
+        const edge = 0.6 * m, used = new Set(), windows = [];
+        const isH = w => Math.abs(w.y1 - w.y2) < 1;
+        for (let i = 0; i < ws.length; i++) for (let j = i + 1; j < ws.length; j++) {
+            const a = ws[i], b = ws[j];
+            if (used.has(a) || used.has(b) || isH(a) !== isH(b)) continue;
+            if (a.t > 0.2 * m || b.t > 0.2 * m) continue;
+            const h = isH(a);
+            const ca = h ? a.y1 : a.x1, cb = h ? b.y1 : b.x1, d = Math.abs(ca - cb);
+            if (d < 0.06 * m || d > 0.35 * m) continue;
+            const c = (ca + cb) / 2;
+            const nearEdge = h ? (Math.abs(c - y0) < edge || Math.abs(c - y1) < edge) : (Math.abs(c - x0) < edge || Math.abs(c - x1) < edge);
+            if (!nearEdge) continue;
+            const sa = Math.min(h ? a.x1 : a.y1, h ? a.x2 : a.y2), ea = Math.max(h ? a.x1 : a.y1, h ? a.x2 : a.y2);
+            const sb = Math.min(h ? b.x1 : b.y1, h ? b.x2 : b.y2), eb = Math.max(h ? b.x1 : b.y1, h ? b.x2 : b.y2);
+            const s0 = Math.max(sa, sb), e0 = Math.min(ea, eb);
+            if (e0 - s0 < 0.7 * Math.max(ea - sa, eb - sb)) continue; // beide lijnen ongeveer even lang
+            used.add(a); used.add(b);
+            const t = d + (a.t + b.t) / 2;
+            windows.push(h ? { x1: s0, y1: c, x2: e0, y2: c, t } : { x1: c, y1: s0, x2: c, y2: e0, t });
+        }
+        return { walls: ws.filter(w => !used.has(w)), windows };
+    }
+
+    function detectWalls(onDone) {
+        if (!bgImage) { alert('Laad eerst een plattegrond (stap 1).'); return; }
+        statusBar.innerText = 'Muren zoeken...';
+        setTimeout(() => {
+            let opts;
+            if (document.getElementById('wallAuto').checked) {
+                const best = autoWallSettings();
+                opts = best;
+                // laat zien welke instellingen gekozen zijn
+                document.getElementById('wallThreshold').value = best.thr; document.getElementById('wallThrVal').innerText = best.thr;
+                document.getElementById('wallMerge').value = best.merge; document.getElementById('wallMergeVal').innerText = best.merge;
+            } else {
+                opts = { thr: +document.getElementById('wallThreshold').value, minT: +document.getElementById('wallMinThick').value, merge: +document.getElementById('wallMerge').value };
+            }
+            const split = splitWindowPairs(computeWalls(opts));
+            const walls = split.walls.map(w => new fabric.Line([w.x1, w.y1, w.x2, w.y2], {
+                stroke: '#1a1a1a', strokeWidth: w.t, strokeLineCap: 'butt', originX: 'center', originY: 'center',
+                cadType: 'wall', symbolType: 'wall'
+            }));
+            const wins = split.windows.map(w => buildOpening('window', w.x1, w.y1, w.x2, w.y2, w.t));
 
             if (!walls.length) {
                 statusBar.innerText = 'Geen muren gevonden. Probeer andere instellingen bij "Instellingen herkenning".';
+                if (typeof onDone === 'function') onDone([]);
                 return;
             }
             isUndoing = true;
             walls.forEach(w => canvas.add(w));
+            wins.forEach(w => canvas.add(w));
             isUndoing = false;
             if (bgImage.opacity > 0.35) { bgImage.opacity = 0.3; document.getElementById('bgOpacity').value = 30; document.getElementById('bgOpVal').innerText = 30; persistBg(); }
             canvas.requestRenderAll();
             saveState();
-            statusBar.innerText = `${walls.length} muurdelen gevonden. Controleer ze, verwijder wat niet klopt (Delete) en vul aan met 🧱 Muur. Ctrl+Z = ongedaan maken.`;
+            statusBar.innerText = `${walls.length} muurdelen${wins.length ? ' en ' + wins.length + ' ramen' : ''} gevonden. Controleer ze, verwijder wat niet klopt (Delete) en vul aan met 🧱 Muur. Ctrl+Z = ongedaan maken.`;
+            if (typeof onDone === 'function') onDone(walls);
         }, 30);
+    }
+
+    // ---------- Maatketting (architectonisch, maten in mm) ----------
+    function makeDimChain(points, fixed, horizontal, textSide) {
+        const INK = '#1a1a1a', k = getScale() / 100, tick = 6 * k, ext = 10 * k, fs = Math.max(8, 13 * k);
+        const pts = [...points].sort((a, b) => a - b);
+        const els = [];
+        els.push(horizontal ? new fabric.Line([pts[0] - ext, fixed, pts[pts.length - 1] + ext, fixed], { stroke: INK, strokeWidth: 0.8 })
+                            : new fabric.Line([fixed, pts[0] - ext, fixed, pts[pts.length - 1] + ext], { stroke: INK, strokeWidth: 0.8 }));
+        pts.forEach(v => {
+            els.push(horizontal ? new fabric.Line([v - tick, fixed + tick, v + tick, fixed - tick], { stroke: INK, strokeWidth: 1.6 })
+                                : new fabric.Line([fixed - tick, v + tick, fixed + tick, v - tick], { stroke: INK, strokeWidth: 1.6 }));
+            els.push(horizontal ? new fabric.Line([v, fixed - ext, v, fixed + ext], { stroke: INK, strokeWidth: 0.6 })
+                                : new fabric.Line([fixed - ext, v, fixed + ext, v], { stroke: INK, strokeWidth: 0.6 }));
+        });
+        const off = fs * 0.9 * (textSide || 1);
+        for (let i = 0; i < pts.length - 1; i++) {
+            const mm = Math.round((pts[i + 1] - pts[i]) / getScale() * 1000);
+            if (mm < 300) continue; // te kort om leesbaar te zetten
+            const mid = (pts[i] + pts[i + 1]) / 2;
+            els.push(new fabric.Text(String(mm), { fontSize: fs, fill: INK, fontFamily: 'Arial', originX: 'center', originY: 'center',
+                left: horizontal ? mid : fixed - off, top: horizontal ? fixed - off : mid, angle: horizontal ? 0 : -90 }));
+        }
+        return new fabric.Group(els, { cadType: 'text', symbolType: 'maat' });
+    }
+
+    // Punten samenvoegen die dicht bij elkaar liggen
+    function mergeClose(values, tol) {
+        const v = [...values].sort((a, b) => a - b), out = [];
+        v.forEach(x => { if (!out.length || x - out[out.length - 1] > tol) out.push(x); });
+        return out;
+    }
+
+    // ---------- Alles in één keer: plattegrond -> bouwtekening ----------
+    function convertToDrawing() {
+        if (!bgImage) { alert('Laad eerst een plattegrond (stap 1).'); return; }
+        if (getScale() === 100 && !confirm('Je hebt de schaal nog niet ingesteld (stap 2). Dan kloppen de maten niet.\n\nToch doorgaan?')) return;
+        const run = () => {
+            const walls = canvas.getObjects().filter(isWall);
+            if (!walls.length) return;
+            const segs = walls.map(w => { const [a, b] = lineEndpoints(w); return { a, b, t: w.strokeWidth, w }; });
+            let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+            segs.forEach(s => { [s.a, s.b].forEach(p => { minX = Math.min(minX, p.x - s.t / 2); maxX = Math.max(maxX, p.x + s.t / 2); minY = Math.min(minY, p.y - s.t / 2); maxY = Math.max(maxY, p.y + s.t / 2); }); });
+            const tol = 0.15 * getScale(), added = [];
+
+            // Ramen: gaten tussen muurdelen op de buitenrand (0,4 – 4 m)
+            const hor = segs.filter(s => Math.abs(s.a.y - s.b.y) < 1), ver = segs.filter(s => Math.abs(s.a.x - s.b.x) < 1);
+            const outerT = Math.max(...segs.map(s => s.t)) * 1.5 + tol;
+            const findGaps = (list, isH) => {
+                const groups = {};
+                list.forEach(s => {
+                    const c = isH ? s.a.y : s.a.x;
+                    const nearEdge = isH ? (Math.abs(c - minY) < outerT || Math.abs(c - maxY) < outerT) : (Math.abs(c - minX) < outerT || Math.abs(c - maxX) < outerT);
+                    if (!nearEdge) return;
+                    const key = Math.round(c / tol);
+                    (groups[key] = groups[key] || []).push({ c, s: Math.min(isH ? s.a.x : s.a.y, isH ? s.b.x : s.b.y), e: Math.max(isH ? s.a.x : s.a.y, isH ? s.b.x : s.b.y), t: s.t });
+                });
+                Object.values(groups).forEach(g => {
+                    g.sort((p, q) => p.s - q.s);
+                    for (let i = 0; i < g.length - 1; i++) {
+                        const g0 = g[i].e, g1 = g[i + 1].s, len = (g1 - g0) / getScale();
+                        const midG = (g0 + g1) / 2, cG = g[i].c;
+                        const covered = canvas.getObjects().some(o => o.symbolType === 'raam' && o.containsPoint(new fabric.Point(isH ? midG : cG, isH ? cG : midG), null, true, true));
+                        if (len >= 0.4 && len <= 4 && !covered) {
+                            const c = (g[i].c + g[i + 1].c) / 2, t = Math.min(g[i].t, g[i + 1].t);
+                            added.push(isH ? buildOpening('window', g0, c, g1, c, t) : buildOpening('window', c, g0, c, g1, t));
+                        }
+                    }
+                });
+            };
+            findGaps(hor, true);
+            findGaps(ver, false);
+
+            // Maatvoering: posities van de muren + totaalmaten
+            const xs = mergeClose([minX, maxX].concat(ver.map(s => s.a.x)), 0.35 * getScale());
+            const ys = mergeClose([minY, maxY].concat(hor.map(s => s.a.y)), 0.35 * getScale());
+            const gap = 0.6 * getScale();
+            if (xs.length > 2) added.push(makeDimChain(xs, minY - gap, true, 1));
+            added.push(makeDimChain([minX, maxX], minY - gap * 1.8, true, 1));
+            if (ys.length > 2) added.push(makeDimChain(ys, minX - gap, false, 1));
+            added.push(makeDimChain([minY, maxY], minX - gap * 1.8, false, 1));
+
+            isUndoing = true;
+            added.forEach(o => { o.set({ selectable: false, evented: false }); canvas.add(o); });
+            isUndoing = false;
+
+            // Schaalstok en titelblok rechtsonder
+            const k = getScale() / 100;
+            const before = new Set(canvas.getObjects());
+            addScaleBar(true); addTitleBlock(true);
+            const extra = canvas.getObjects().filter(o => !before.has(o));
+            const sb = extra.find(o => o.symbolType === 'schaalstok'), tb = extra.find(o => o.symbolType === 'titelblok');
+            if (tb) tb.set({ originX: 'left', originY: 'bottom', left: maxX + gap * 1.5, top: maxY });
+            if (sb) sb.set({ originX: 'left', originY: 'bottom', left: maxX + gap * 1.5, top: maxY - 200 * k });
+            extra.forEach(o => o.setCoords());
+
+            // Achtergrond verbergen
+            if (bgImage) { bgImage.visible = false; document.getElementById('bgLayerCheck').checked = false; persistBg(); }
+            canvas.discardActiveObject();
+            switchTool('select');
+            saveState();
+            zoomToDrawing();
+            const nWin = canvas.getObjects().filter(o => o.symbolType === 'raam').length;
+            statusBar.innerText = `Klaar: ${walls.length} muren, ${nWin} ramen en maatvoering. Teken nu deuren (🚪) en ruimtes (📐). Achtergrond weer zien? Vink 'Achtergrond' aan bij Lagen.`;
+        };
+        if (canvas.getObjects().some(isWall)) run(); else detectWalls(() => run());
     }
 
 
@@ -2207,11 +2637,63 @@
             canvas.renderAll();
         }
     }
+    function addTitleBlock(silent) {
+        const title = silent ? 'PLATTEGROND' : prompt('Titel van de tekening:', 'PLATTEGROND');
+        if (title === null) return;
+        const sub = silent ? 'Bestaande situatie' : (prompt('Omschrijving (bijv. adres of verdieping):', 'Appartement') || '');
+        const INK = '#1a1a1a', k = getScale() / 100; // afmetingen schalen mee met de tekening
+        let woon = 0;
+        canvas.getObjects().forEach(o => { if (o.symbolType === 'ruimte' && o.roomName && !/balkon|terras|berging/i.test(o.roomName)) woon += parseFloat(o.roomName.split('|')[1]) || 0; });
+        const T = (t, x, y, size, extra) => new fabric.Text(t, Object.assign({ left: x * k, top: y * k, fontSize: size * k, fill: INK, fontFamily: 'Arial' }, extra));
+        const els = [
+            new fabric.Rect({ left: 0, top: 0, width: 300 * k, height: 170 * k, fill: '#ffffff', stroke: INK, strokeWidth: 2 }),
+            new fabric.Line([0, 52 * k, 300 * k, 52 * k], { stroke: INK, strokeWidth: 1 }),
+            new fabric.Line([0, 100 * k, 300 * k, 100 * k], { stroke: INK, strokeWidth: 1 }),
+            new fabric.Line([150 * k, 100 * k, 150 * k, 170 * k], { stroke: INK, strokeWidth: 1 }),
+            T(title.toUpperCase(), 12, 10, 20, { fontWeight: 'bold', charSpacing: 80 }),
+            T(sub, 12, 33, 12, { fill: '#444' }),
+            T(woon ? `Woonoppervlak ca. ${woon.toFixed(0)} m²` : 'Maten in mm', 12, 68, 12),
+            T('SCHAAL', 12, 108, 9, { fill: '#666' }),
+            T('1:100', 12, 125, 16, { fontWeight: 'bold' }),
+            T('DATUM', 162, 108, 9, { fill: '#666' }),
+            T(new Date().toLocaleDateString('nl-NL'), 162, 125, 16, { fontWeight: 'bold' })
+        ];
+        const pos = viewCenter();
+        const g = new fabric.Group(els, { left: pos.x, top: pos.y, originX: 'center', originY: 'center', cadType: 'text', symbolType: 'titelblok' });
+        switchTool('select'); canvas.add(g); if (!silent) canvas.setActiveObject(g);
+    }
+
+    function addScaleBar(silent) {
+        const INK = '#1a1a1a', m = getScale(), els = [];
+        for (let i = 0; i < 5; i++) els.push(new fabric.Rect({ left: i * m, top: 0, width: m, height: m * 0.08, fill: i % 2 ? '#ffffff' : INK, stroke: INK, strokeWidth: 1 }));
+        for (let i = 0; i <= 5; i++) els.push(new fabric.Text(i + (i === 5 ? ' m' : ''), { left: i * m, top: m * 0.14, fontSize: Math.max(8, m * 0.11), fill: INK, fontFamily: 'Arial', originX: 'center' }));
+        const pos = viewCenter();
+        const g = new fabric.Group(els, { left: pos.x, top: pos.y, originX: 'center', originY: 'center', cadType: 'text', symbolType: 'schaalstok' });
+        switchTool('select'); canvas.add(g); if (!silent) canvas.setActiveObject(g);
+    }
+
     const exportMultiplier = b => b ? Math.max(1, Math.min(3, 3000 / Math.max(b.w, b.h))) : 1;
 
     document.getElementById('exportPdfBtn').addEventListener('click', () => {
-        const dataURL = renderFullDrawing(b => canvas.toDataURL({ format: 'jpeg', quality: 0.95, multiplier: exportMultiplier(b) }));
+        let bounds = null;
+        const dataURL = renderFullDrawing(b => { bounds = b; return canvas.toDataURL({ format: 'jpeg', quality: 0.95, multiplier: Math.max(2, exportMultiplier(b)) }); });
         const { jsPDF } = window.jspdf;
+        // Past de tekening op schaal 1:100 op A4 of A3? Dan op echte schaal (1 m = 10 mm).
+        if (bounds) {
+            const wmm = bounds.w / getScale() * 10, hmm = bounds.h / getScale() * 10;
+            for (const [format, W, H] of [['a4', 210, 297], ['a3', 297, 420]]) {
+                for (const orientation of ['portrait', 'landscape']) {
+                    const pw = orientation === 'portrait' ? W : H, ph = orientation === 'portrait' ? H : W;
+                    if (wmm <= pw - 20 && hmm <= ph - 20) {
+                        const doc = new jsPDF({ orientation, format, unit: 'mm' });
+                        doc.addImage(dataURL, 'JPEG', (pw - wmm) / 2, (ph - hmm) / 2, wmm, hmm);
+                        doc.save('technisch_ontwerp.pdf');
+                        statusBar.innerText = `PDF gemaakt op schaal 1:100 (${format.toUpperCase()}). Print op 'werkelijke grootte'.`;
+                        return;
+                    }
+                }
+            }
+        }
         const tmp = new jsPDF();
         const props = tmp.getImageProperties(dataURL);
         const doc = new jsPDF({ orientation: props.width >= props.height ? 'landscape' : 'portrait' });
