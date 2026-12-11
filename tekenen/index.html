@@ -18,6 +18,8 @@
             --border-color: #414868;
             --danger: #f7768e;
             --success: #9ece6a;
+            --btn-bg: #363d59;
+            --stamp-bg: #24283b;
         }
         
         :root.light-mode {
@@ -27,6 +29,9 @@
             --text-main: #333333;
             --text-light: #111111;
             --border-color: #cccccc;
+            --btn-bg: #ffffff;
+            --stamp-bg: #f7f8fa;
+            --accent: #3d6fe0;
         }
 
         * {
@@ -79,14 +84,14 @@
 
         /* Sidebars */
         .sidebar {
-            width: 280px;
+            width: 270px;
             background-color: var(--sidebar-bg);
             border-right: 1px solid var(--border-color);
             display: flex;
             flex-direction: column;
             overflow-y: auto;
-            padding: 15px;
-            gap: 20px;
+            padding: 12px;
+            gap: 12px;
         }
 
         .sidebar.right-sidebar {
@@ -150,9 +155,25 @@
             grid-column: span 2;
         }
 
+        /* Inklapbare panelen */
+        .panel-title.foldable { cursor: pointer; user-select: none; display: flex; justify-content: space-between; align-items: center; }
+        .panel-title.foldable::after { content: '▾'; font-size: 0.9rem; opacity: 0.7; transition: transform 0.15s; }
+        .panel-section.collapsed > .panel-title { margin-bottom: 0; border-bottom: none; padding-bottom: 0; }
+        .panel-section.collapsed > .panel-title::after { transform: rotate(-90deg); }
+        .panel-section.collapsed > :not(.panel-title) { display: none !important; }
+        .tool-sub { grid-column: span 2; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 1px; opacity: 0.75; margin-top: 4px; }
+        .tool-sub:first-child { margin-top: 0; }
+        .btn-grid button { position: relative; padding: 7px 8px; }
+        .key { position: absolute; top: 2px; right: 4px; font-size: 0.6rem; opacity: 0.6; font-weight: bold; }
+        .search-box { width: 100%; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-dark); color: var(--text-light); font-size: 0.85rem; }
+        .search-box:focus { outline: 2px solid var(--accent); }
+        .header-group { display: flex; gap: 6px; align-items: center; }
+        .header-sep { width: 1px; height: 26px; background: var(--border-color); margin: 0 4px; }
+        header h1 small { font-weight: 400; opacity: 0.6; font-size: 0.8rem; margin-left: 6px; }
+
         /* Buttons & Inputs */
         button {
-            background-color: #363d59;
+            background-color: var(--btn-bg);
             color: var(--text-light);
             border: 1px solid var(--border-color);
             padding: 8px 12px;
@@ -225,7 +246,8 @@
 
         /* Custom Stamp Item styling */
         .stamp-btn {
-            background-color: #24283b;
+            background-color: var(--stamp-bg);
+            padding: 6px 10px;
             text-align: left;
             justify-content: flex-start;
             border-left: 3px solid var(--accent);
@@ -268,23 +290,60 @@
 <body>
 
 <header>
-    <h1>Technische Bouwtekening & Installatie Editor (CAD Light)</h1>
+    <h1>📐 Bouwtekening Editor<small>CAD Light</small></h1>
     <div class="file-actions">
-        <button id="themeToggleBtn" style="background-color: var(--panel-bg);">🌗 Thema</button>
-        <button id="helpBtn" style="background-color: var(--panel-bg);">❓ Help</button>
-        <input type="file" id="fileLoader" accept="image/*,.json" style="display:none;">
-        <button onclick="document.getElementById('fileLoader').click()" style="background-color: var(--panel-bg);">📂 Openen</button>
-        <button id="saveProjectBtn" style="background-color: var(--panel-bg);">💾 Opslaan (.json)</button>
-        <button id="undoBtn" style="background-color: var(--panel-bg);">↩ Undo</button>
-        <button id="clearCanvas" class="danger-btn">Wis Alles</button>
-        <button id="exportImage" style="background-color: var(--success); color: #11111b; font-weight: bold;">Afbeelding</button>
-        <button id="exportSvgBtn" style="background-color: var(--success); color: #11111b; font-weight: bold;">SVG</button>
-        <button id="exportPdfBtn" style="background-color: var(--success); color: #11111b; font-weight: bold;">PDF</button>
+        <div class="header-group">
+            <input type="file" id="fileLoader" accept="image/*,.json" style="display:none;">
+            <button onclick="document.getElementById('fileLoader').click()" style="background-color: var(--panel-bg);" title="Project (.json) of plattegrond-afbeelding openen">📂 Openen</button>
+            <button id="saveProjectBtn" style="background-color: var(--panel-bg);" title="Project bewaren als .json-bestand">💾 Opslaan</button>
+            <button id="undoBtn" style="background-color: var(--panel-bg);" title="Ongedaan maken (Ctrl+Z)">↩ Undo</button>
+        </div>
+        <div class="header-sep"></div>
+        <div class="header-group">
+            <span style="font-size:0.75rem; opacity:0.7;">Exporteren:</span>
+            <button id="exportImage" style="background-color: var(--success); color: #11111b; font-weight: bold;">PNG</button>
+            <button id="exportSvgBtn" style="background-color: var(--success); color: #11111b; font-weight: bold;">SVG</button>
+            <button id="exportPdfBtn" style="background-color: var(--success); color: #11111b; font-weight: bold;">PDF</button>
+        </div>
+        <div class="header-sep"></div>
+        <div class="header-group">
+            <button id="themeToggleBtn" style="background-color: var(--panel-bg);" title="Licht / donker thema">🌗</button>
+            <button id="helpBtn" style="background-color: var(--panel-bg);" title="Sneltoetsen en hulp">❓ Help</button>
+            <button id="clearCanvas" class="danger-btn" title="Hele tekening wissen">🗑️ Wis alles</button>
+        </div>
     </div>
 </header>
 
 <div class="workspace">
     <div class="sidebar">
+        <div class="panel-section">
+            <div class="panel-title">Gereedschap</div>
+            <div class="btn-grid">
+                <div class="tool-sub">Bouwkundig</div>
+                <button id="tool-select" class="active" onclick="switchTool('select')" title="Selecteren en verslepen (V of Esc)">🖱️ Selecteer<span class="key">V</span></button>
+                <button id="tool-wall" onclick="switchTool('wall')" title="Muur tekenen (W)">🧱 Muur<span class="key">W</span></button>
+                <button id="tool-window" onclick="switchTool('window')" title="Raam: trek een lijn over een muur (F)">🪟 Raam<span class="key">F</span></button>
+                <button id="tool-door" onclick="switchTool('door')" title="Deur: trek een lijn over een muur (D)">🚪 Deur<span class="key">D</span></button>
+                <button id="tool-railing" onclick="switchTool('railing')" title="Balkonhek: trek een lijn over een muur (H)">▥ Balkonhek<span class="key">H</span></button>
+                <button id="tool-stair" onclick="switchTool('stair')" title="Trap: sleep een rechthoek (T)">🪜 Trap<span class="key">T</span></button>
+                <button id="tool-room" onclick="switchTool('room')" title="Klik midden in een ruimte: de m² wordt uit de muren berekend (A)">📐 Ruimte (klik)<span class="key">A</span></button>
+                <button id="tool-measure" onclick="switchTool('measure')" title="Maatlijn trekken (L)">📏 Maatlijn<span class="key">L</span></button>
+                <div class="tool-sub">Tekenen</div>
+                <button id="tool-line" onclick="switchTool('line')">╱ Rechte lijn</button>
+                <button id="tool-rect" onclick="switchTool('rect')">▭ Rechthoek</button>
+                <button id="tool-circle" onclick="switchTool('circle')">◯ Cirkel</button>
+                <button id="tool-freehand" onclick="switchTool('freehand')">✍️ Vrije hand</button>
+                <button id="tool-curve" onclick="switchTool('curve')">〰️ Flexibele buis</button>
+                <button id="tool-text" onclick="switchTool('text')">🔤 Tekst</button>
+                <button id="tool-area" onclick="switchTool('area')" title="Klik zelf de hoekpunten, Enter = klaar">✏️ Ruimte (punten)</button>
+                <button id="tool-calibrate" onclick="switchTool('calibrate')" title="Trek een lijn over een bekende maat">📐 Kalibreer</button>
+                <div class="tool-sub">Beeld</div>
+                <button id="tool-pan" onclick="switchTool('pan')" title="Of houd de spatiebalk ingedrukt">✋ Pan</button>
+                <button onclick="zoomToDrawing()" title="Hele tekening in beeld">🔎 Passend</button>
+                <button id="resetViewBtn" class="btn-full" onclick="resetView()">🔍 Reset zoom</button>
+            </div>
+        </div>
+
         <div class="panel-section" style="border-color: var(--accent);">
             <div class="panel-title">Plattegrond omzetten (Funda)</div>
             <p class="hint">Neem een plattegrond over als je eigen tekening.</p>
@@ -315,31 +374,6 @@
                 <p class="hint" style="margin:0;">Maakt in één keer muren, ramen, maatvoering, schaalstok en titelblok, en verbergt de achtergrond.</p>
                 <p class="hint" style="margin:0;">5. Maak hem af met 🚪 Deur tekenen en 📐 Ruimte (m²). Klopt een muur niet? Selecteer hem en sleep de bolletjes, of verwijder hem.</p>
                 <button class="danger-btn" onclick="removeBackground()">🗑️ Achtergrond verwijderen</button>
-            </div>
-        </div>
-
-        <div class="panel-section">
-            <div class="panel-title">Gereedschap</div>
-            <div class="btn-grid">
-                <button id="tool-select" class="active" onclick="switchTool('select')">Selecteer</button>
-                <button id="tool-wall" onclick="switchTool('wall')">🧱 Muur</button>
-                <button id="tool-window" onclick="switchTool('window')">🪟 Raam tekenen</button>
-                <button id="tool-door" onclick="switchTool('door')">🚪 Deur tekenen</button>
-                <button id="tool-railing" onclick="switchTool('railing')">▥ Balkonhek</button>
-                <button id="tool-stair" onclick="switchTool('stair')">🪜 Trap tekenen</button>
-                <button id="tool-pan" onclick="switchTool('pan')">Pan / Versleep</button>
-                <button id="tool-line" onclick="switchTool('line')">Rechte Lijn</button>
-                <button id="tool-curve" onclick="switchTool('curve')">〰️ Flexibele Buis</button>
-                <button id="tool-rect" onclick="switchTool('rect')">🟩 Rechthoek</button>
-                <button id="tool-circle" onclick="switchTool('circle')">⭕ Cirkel</button>
-                <button id="tool-freehand" onclick="switchTool('freehand')">Vrije Hand</button>
-                <button id="tool-measure" onclick="switchTool('measure')">📏 Maatlijn</button>
-                <button id="tool-calibrate" onclick="switchTool('calibrate')">📐 Kalibreer Schaal</button>
-                <button id="tool-room" onclick="switchTool('room')" title="Klik midden in een ruimte: de m² wordt uit de muren berekend">📐 Ruimte (klik)</button>
-                <button id="tool-area" onclick="switchTool('area')" title="Klik zelf de hoekpunten, Enter = klaar">✏️ Ruimte (punten)</button>
-                <button id="tool-text" onclick="switchTool('text')">Tekst</button>
-                <button onclick="zoomToDrawing()">🔎 Passend</button>
-                <button id="resetViewBtn" class="btn-full" onclick="resetView()">🔍 Reset Zoom / Pan</button>
             </div>
         </div>
 
@@ -460,6 +494,23 @@
             <input type="range" id="symbolScale" min="50" max="200" value="100" oninput="document.getElementById('symScaleVal').innerText=this.value">
         </div>
 
+        <div class="panel-section" id="selPanel" style="display:none;">
+            <div class="panel-title">Geselecteerd object</div>
+            <div class="btn-grid">
+                <button onclick="changeOrder('front')">⬆ Naar voren</button>
+                <button onclick="changeOrder('back')">⬇ Naar achteren</button>
+                <button onclick="rotateSelected()" title="R">↻ Draaien</button>
+                <button onclick="flipSelected()" title="M">⇋ Spiegelen</button>
+                <button onclick="toggleLock()">🔏 Vastzetten</button>
+                <button id="deleteObject" class="danger-btn">🗑️ Verwijder</button>
+            </div>
+            <div style="font-size: 0.75rem; margin-top: 10px; color: var(--text-main); text-align: center;">
+                Tip: Gebruik de <b>Rechtermuisknop</b> op een object voor het snelle actiemenu.
+            </div>
+        </div>
+        
+        <input type="search" id="symbolSearch" class="search-box" placeholder="🔍 Zoek symbool…" title="Bijvoorbeeld: toilet, deur, bed" oninput="filterSymbols(this.value)">
+
         <div class="panel-section">
             <div class="panel-title">Componenten: Elektra</div>
             <div class="stack">
@@ -548,19 +599,6 @@
         </div>
 
         <div class="panel-section">
-            <div class="panel-title">Geselecteerd Object</div>
-            <div style="display:flex; flex-direction:column; gap:8px;">
-                <button onclick="changeOrder('front')">Breng naar Voren</button>
-                <button onclick="changeOrder('back')">Breng naar Achteren</button>
-                <button onclick="toggleLock()" style="background-color: #a9b1d6; color: #1a1b26;">🔏 Vastzetten / Losmaken</button>
-                <button id="deleteObject" class="danger-btn">🗑️ Verwijder Selectie</button>
-            </div>
-            <div style="font-size: 0.75rem; margin-top: 10px; color: var(--text-main); text-align: center;">
-                Tip: Gebruik de <b>Rechtermuisknop</b> op een object voor het snelle actiemenu.
-            </div>
-        </div>
-        
-        <div class="panel-section">
             <div class="panel-title">Hulpmiddelen</div>
             <button class="btn-full" onclick="generateLegend()">📝 Genereer Legenda</button>
             <div style="display: flex; gap: 8px; margin-top: 8px;">
@@ -588,6 +626,10 @@
             <li><b>Ctrl + Z:</b> Ongedaan maken (Undo)</li>
             <li><b>Ctrl + C / Ctrl + V:</b> Kopiëren en plakken</li>
             <li><b>Ctrl + G / Ctrl + Shift + G:</b> Groeperen / Degroeperen</li>
+            <li><b>V / W / F / D / H / T / A / L:</b> Selecteer, Muur, Raam, Deur, Balkonhek, Trap, Ruimte (klik), Maatlijn</li>
+            <li><b>Esc:</b> terug naar Selecteer</li>
+            <li><b>Rechtermuisknop op een muur:</b> muur splitsen op die plek</li>
+            <li><b>Blauwe maat bij een muur:</b> klik erop en typ de nieuwe vrije maat in mm</li>
             <li><b>R:</b> Object 90 graden roteren</li>
             <li><b>M:</b> Object spiegelen (bijv. trap of deur andersom)</li>
             <li><b>Shift + M:</b> Deur naar de andere kant laten draaien</li>
@@ -1140,7 +1182,7 @@
             const gap = Math.abs(off) - (w.strokeWidth + v.strokeWidth) / 2;
             if (gap <= 0.5) return;
             const side = off > 0 ? 1 : -1;
-            if (!out[side] || gap < out[side].gap) out[side] = { gap, side, mid: (lo + hi) / 2, other: v };
+            if (!out[side] || gap < out[side].gap) out[side] = { gap, side, mid: lo + (hi - lo) * 0.3, other: v }; // niet op het midden: daar staat vaak de ruimtenaam
         });
         return { f, sides: [out[1], out[-1]].filter(Boolean) };
     }
@@ -1504,8 +1546,13 @@
         if (e.key === 'Enter' || e.key === 'Escape') {
             if (currentTool === 'area') {
                 if (areaPoints.length > 2) finishArea(); else cancelArea();
+            } else if (e.key === 'Escape' && !isDrawingLine) {
+                if (currentTool !== 'select') switchTool('select'); else { canvas.discardActiveObject(); canvas.requestRenderAll(); }
             }
         }
+        // Gereedschap kiezen met één letter
+        const TOOL_KEYS = { v: 'select', w: 'wall', f: 'window', d: 'door', h: 'railing', t: 'stair', a: 'room', l: 'measure' };
+        if (!e.ctrlKey && !e.metaKey && !e.altKey && TOOL_KEYS[e.key] && !isDrawingLine) switchTool(TOOL_KEYS[e.key]);
         // Groeperen / Degroeperen (Ctrl+G / Ctrl+Shift+G)
         if ((e.ctrlKey || e.metaKey) && (e.key === 'g' || e.key === 'G')) {
             e.preventDefault();
@@ -3212,6 +3259,53 @@
         canvas.renderAll();
         updateStatus();
     }
+    // ---------- Panelen inklappen, symbolen zoeken, selectiepaneel ----------
+    const FOLD_DEFAULT = ['Leidingwerk Presets', 'Raster (Grid)', 'Verwarming & Data', 'Meubilair (ware grootte)', 'Uitlijnen (Meerdere objecten)', 'Eigen Stempels', 'Componenten: Elektra'];
+    function setupPanels() {
+        let saved = null;
+        try { saved = JSON.parse(localStorage.getItem('cadPanels') || 'null'); } catch (e) {}
+        document.querySelectorAll('.panel-section').forEach(sec => {
+            const title = sec.querySelector(':scope > .panel-title');
+            if (!title || sec.id === 'wallPanel' || sec.id === 'mergePanel' || sec.id === 'selPanel') return;
+            const key = title.textContent.trim();
+            sec.dataset.key = key;
+            title.classList.add('foldable');
+            title.title = 'Klik om in of uit te klappen';
+            const closed = saved ? saved.includes(key) : FOLD_DEFAULT.includes(key);
+            if (closed) sec.classList.add('collapsed');
+            title.addEventListener('click', () => { sec.classList.toggle('collapsed'); savePanels(); });
+        });
+    }
+    function savePanels() {
+        const closed = [...document.querySelectorAll('.panel-section.collapsed')].map(s => s.dataset.key);
+        try { localStorage.setItem('cadPanels', JSON.stringify(closed)); } catch (e) {}
+    }
+    function filterSymbols(q) {
+        q = q.trim().toLowerCase();
+        document.querySelectorAll('.right-sidebar .panel-section').forEach(sec => {
+            const btns = sec.querySelectorAll('.stamp-btn');
+            if (!btns.length) return;
+            let hits = 0;
+            btns.forEach(b => { const ok = !q || b.textContent.toLowerCase().includes(q); b.style.display = ok ? '' : 'none'; if (ok) hits++; });
+            if (q) { sec.style.display = hits ? '' : 'none'; sec.classList.toggle('search-open', hits > 0); if (hits) sec.classList.remove('collapsed'); }
+            else { sec.style.display = ''; if (sec.classList.contains('search-open')) { sec.classList.remove('search-open'); } }
+        });
+        if (!q) {
+            // oorspronkelijke in-/uitklapstand terugzetten
+            let saved = null;
+            try { saved = JSON.parse(localStorage.getItem('cadPanels') || 'null'); } catch (e) {}
+            document.querySelectorAll('.right-sidebar .panel-section[data-key]').forEach(sec => {
+                const closed = saved ? saved.includes(sec.dataset.key) : FOLD_DEFAULT.includes(sec.dataset.key);
+                sec.classList.toggle('collapsed', closed);
+            });
+        }
+    }
+    function updateSelPanel() {
+        document.getElementById('selPanel').style.display = canvas.getActiveObject() ? '' : 'none';
+    }
+    ['selection:created', 'selection:updated', 'selection:cleared'].forEach(ev => canvas.on(ev, updateSelPanel));
+    setupPanels();
+
     init();
 </script>
 
