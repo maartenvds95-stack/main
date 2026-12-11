@@ -101,16 +101,25 @@
             overflow: auto;
             position: relative;
             display: flex;
-            justify-content: center;
-            align-items: center;
-            padding: 20px;
+            padding: 0;
         }
 
         .canvas-wrapper {
-            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
-            border: 1px solid var(--border-color);
+            position: absolute;
+            inset: 0;
             background-color: #ffffff;
         }
+        .canvas-viewport.drag-over::after {
+            content: 'Laat los om de plattegrond te laden';
+            position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+            background: rgba(122, 162, 247, 0.25); border: 3px dashed var(--accent);
+            color: #1a1b26; font-size: 1.3rem; font-weight: bold; z-index: 20; pointer-events: none;
+        }
+        .hint { font-size: 0.75rem; line-height: 1.4; margin: 0 0 8px 0; }
+        .stack { display: flex; flex-direction: column; gap: 6px; }
+        .stamp-row { display: flex; gap: 4px; }
+        .stamp-row .stamp-btn { flex: 1; }
+        details summary { cursor: pointer; margin-bottom: 6px; }
 
         /* UI Panels & Controls */
         .panel-section {
@@ -263,8 +272,8 @@
     <div class="file-actions">
         <button id="themeToggleBtn" style="background-color: var(--panel-bg);">🌗 Thema</button>
         <button id="helpBtn" style="background-color: var(--panel-bg);">❓ Help</button>
-        <label style="font-size:0.85rem;" for="fileLoader">Inladen: </label>
-        <input type="file" id="fileLoader" accept="image/*,.json" style="width: auto; max-width: 200px;">
+        <input type="file" id="fileLoader" accept="image/*,.json" style="display:none;">
+        <button onclick="document.getElementById('fileLoader').click()" style="background-color: var(--panel-bg);">📂 Openen</button>
         <button id="saveProjectBtn" style="background-color: var(--panel-bg);">💾 Opslaan (.json)</button>
         <button id="undoBtn" style="background-color: var(--panel-bg);">↩ Undo</button>
         <button id="clearCanvas" class="danger-btn">Wis Alles</button>
@@ -276,10 +285,42 @@
 
 <div class="workspace">
     <div class="sidebar">
+        <div class="panel-section" style="border-color: var(--accent);">
+            <div class="panel-title">Plattegrond omzetten (Funda)</div>
+            <p class="hint">Neem een plattegrond over als je eigen tekening.</p>
+            <div class="stack">
+                <button onclick="document.getElementById('fileLoader').click()">1. 📂 Plattegrond laden</button>
+                <p class="hint" style="margin:0;">Of plak hem (Ctrl+V) of sleep hem op het tekenvlak.</p>
+                <button onclick="switchTool('calibrate')">2. 📐 Schaal instellen</button>
+                <p class="hint" style="margin:0;">Trek een lijn over een bekende maat (bijv. 6100 mm) en vul in: 6.1</p>
+                <button onclick="detectWalls()">3. 🧱 Muren herkennen (beta)</button>
+                <details class="hint">
+                    <summary>Instellingen herkenning</summary>
+                    <div class="input-group">
+                        <label for="wallThreshold">Donkerte (<span id="wallThrVal">140</span>):</label>
+                        <input type="range" id="wallThreshold" min="40" max="230" value="140" oninput="document.getElementById('wallThrVal').innerText=this.value">
+                    </div>
+                    <div class="input-group">
+                        <label for="wallMinThick">Min. muurdikte (<span id="wallMinVal">4</span> px):</label>
+                        <input type="range" id="wallMinThick" min="2" max="20" value="4" oninput="document.getElementById('wallMinVal').innerText=this.value">
+                    </div>
+                    <div class="input-group">
+                        <label for="wallMerge">Dubbele lijnen samenvoegen (<span id="wallMergeVal">8</span> px):</label>
+                        <input type="range" id="wallMerge" min="0" max="25" value="8" oninput="document.getElementById('wallMergeVal').innerText=this.value">
+                    </div>
+                    Binnenmuren als twee dunne lijnen? Zet "samenvoegen" ongeveer op de afstand tussen die lijnen.
+                </details>
+                <p class="hint" style="margin:0;">4. Teken de rest na met 🧱 Muur, deuren, ramen en 📐 Ruimte (m²). Klopt een muur niet? Selecteer en verwijder hem.</p>
+                <button class="danger-btn" onclick="removeBackground()">🗑️ Achtergrond verwijderen</button>
+            </div>
+        </div>
+
         <div class="panel-section">
             <div class="panel-title">Gereedschap</div>
             <div class="btn-grid">
                 <button id="tool-select" class="active" onclick="switchTool('select')">Selecteer</button>
+                <button id="tool-wall" onclick="switchTool('wall')">🧱 Muur</button>
+                <button id="tool-stair" onclick="switchTool('stair')">🪜 Trap tekenen</button>
                 <button id="tool-pan" onclick="switchTool('pan')">Pan / Versleep</button>
                 <button id="tool-line" onclick="switchTool('line')">Rechte Lijn</button>
                 <button id="tool-curve" onclick="switchTool('curve')">〰️ Flexibele Buis</button>
@@ -288,8 +329,9 @@
                 <button id="tool-freehand" onclick="switchTool('freehand')">Vrije Hand</button>
                 <button id="tool-measure" onclick="switchTool('measure')">📏 Maatlijn</button>
                 <button id="tool-calibrate" onclick="switchTool('calibrate')">📐 Kalibreer Schaal</button>
-                <button id="tool-area" onclick="switchTool('area')">📐 m² Oppervlakte</button>
+                <button id="tool-area" onclick="switchTool('area')">📐 Ruimte (m²)</button>
                 <button id="tool-text" onclick="switchTool('text')">Tekst</button>
+                <button onclick="zoomToDrawing()">🔎 Passend</button>
                 <button id="resetViewBtn" class="btn-full" onclick="resetView()">🔍 Reset Zoom / Pan</button>
             </div>
         </div>
@@ -315,7 +357,7 @@
             </div>
             <div class="input-group">
                 <label for="bgOpacity">Achtergrond dekking (<span id="bgOpVal">100</span>%):</label>
-                <input type="range" id="bgOpacity" min="0" max="100" value="100" oninput="document.getElementById('bgOpVal').innerText=this.value; updateBgOpacity(this.value)">
+                <input type="range" id="bgOpacity" min="0" max="100" value="100" oninput="document.getElementById('bgOpVal').innerText=this.value; updateBgOpacity(this.value)" onchange="persistBg()">
             </div>
         </div>
 
@@ -338,7 +380,11 @@
             </div>
             <div class="input-group">
                 <label for="scaleInput">Schaal (px per meter):</label>
-                <input type="number" id="scaleInput" value="100" style="padding:4px">
+                <input type="number" id="scaleInput" value="100" style="padding:4px" onchange="saveState()">
+            </div>
+            <div class="input-group">
+                <label for="wallThickness">Muurdikte (cm):</label>
+                <input type="number" id="wallThickness" value="10" min="1" max="100" style="padding:4px">
             </div>
             <div class="input-group">
                 <label style="display:flex; align-items:center; gap:5px;"><input type="checkbox" id="snapObjectsCheck" checked> Object Snapping</label>
@@ -348,7 +394,8 @@
         <div class="panel-section">
             <div class="panel-title">Lagen (Zichtbaarheid)</div>
             <div style="display:flex; flex-direction:column; gap:5px; font-size:0.85rem;">
-                <label><input type="checkbox" checked onchange="toggleLayer('bg', this.checked)"> Achtergrond</label>
+                <label><input type="checkbox" id="bgLayerCheck" checked onchange="toggleLayer('bg', this.checked)"> Achtergrond</label>
+                <label><input type="checkbox" checked onchange="toggleLayer('wall', this.checked)"> Muren</label>
                 <label><input type="checkbox" checked onchange="toggleLayer('pipe', this.checked)"> Leidingen</label>
                 <label><input type="checkbox" checked onchange="toggleLayer('symbol', this.checked)"> Symbolen</label>
                 <label><input type="checkbox" checked onchange="toggleLayer('text', this.checked)"> Tekst & Maatlijnen</label>
@@ -367,48 +414,70 @@
 
     <div class="sidebar right-sidebar">
         <div class="input-group" style="background: var(--panel-bg); padding: 10px; border-radius: 6px; border: 1px solid var(--border-color); margin-bottom: 10px;">
-            <label for="symbolScale">Symbool Grootte (<span id="symScaleVal">100</span>%):</label>
+            <label for="symbolScale">Grootte installatiesymbolen (<span id="symScaleVal">100</span>%):</label>
             <input type="range" id="symbolScale" min="50" max="200" value="100" oninput="document.getElementById('symScaleVal').innerText=this.value">
         </div>
 
         <div class="panel-section">
             <div class="panel-title">Componenten: Elektra</div>
-            <div style="display:flex; flex-direction:column; gap:6px;">
+            <div class="stack">
                 <button class="stamp-btn" onclick="addSymbol('wcd')">🔌 Wandcontactdoos (WCD)</button>
                 <button class="stamp-btn" onclick="addSymbol('wcd-dubbel')">🔌🔌 WCD Dubbel</button>
                 <button class="stamp-btn" onclick="addSymbol('schakelaar')">🎛️ Schakelaar (Enkel)</button>
                 <button class="stamp-btn" onclick="addSymbol('lichtpunt')">💡 Centraal / Lichtpunt</button>
                 <button class="stamp-btn" onclick="addSymbol('rookmelder')">🚨 Rookmelder</button>
+                <button class="stamp-btn" onclick="addSymbol('lasdoos')">🟡 Lasdoos</button>
+                <button class="stamp-btn" onclick="addSymbol('groepenkast')">⚡ Meterkast / groepenkast</button>
             </div>
         </div>
 
         <div class="panel-section">
-            <div class="panel-title">Sanitair & Verwarming</div>
-            <div style="display:flex; flex-direction:column; gap:6px;">
+            <div class="panel-title">Verwarming & Data</div>
+            <div class="stack">
                 <button class="stamp-btn" onclick="addSymbol('waterpunt')">🚰 Wateraansluiting</button>
-                <button class="stamp-btn" onclick="addSymbol('radiator')">♨️ Radiator / Verwarming</button>
+                <button class="stamp-btn" onclick="addSymbol('radiator')">♨️ Radiator</button>
                 <button class="stamp-btn" onclick="addSymbol('warmtepomp')">📦 Warmtepomp / CV</button>
-            </div>
-        </div>
-        
-        <div class="panel-section">
-            <div class="panel-title">Bouwkundig & Data</div>
-            <div style="display:flex; flex-direction:column; gap:6px;">
-                <button class="stamp-btn" onclick="addSymbol('deur')">🚪 Deur</button>
-                <button class="stamp-btn" onclick="addSymbol('raam')">🪟 Raam</button>
-                <button class="stamp-btn" onclick="addSymbol('trap')">🪜 Trap</button>
                 <button class="stamp-btn" onclick="addSymbol('rj45')">🌐 Data (RJ45)</button>
                 <button class="stamp-btn" onclick="addSymbol('wifi')">📡 WiFi Access Point</button>
                 <button class="stamp-btn" onclick="addSymbol('serverkast')">🗄️ Serverkast / IT</button>
-                <button class="stamp-btn" onclick="addSymbol('toilet')">🚽 Toilet</button>
             </div>
         </div>
-        
+
         <div class="panel-section">
-            <div class="panel-title">Meubilair & Inrichting</div>
-            <div style="display:flex; flex-direction:column; gap:6px;">
-                <button class="stamp-btn" onclick="addSymbol('bed')">🛏️ Bed</button>
-                <button class="stamp-btn" onclick="addSymbol('bureau')">🪑 Bureau / Tafel</button>
+            <div class="panel-title">Bouwkundig (ware grootte)</div>
+            <div class="stack">
+                <button class="stamp-btn" onclick="addSymbol('deur')">🚪 Deur (90 cm)</button>
+                <button class="stamp-btn" onclick="addSymbol('deur-dubbel')">🚪🚪 Dubbele deur</button>
+                <button class="stamp-btn" onclick="addSymbol('schuifdeur')">↔️ Schuifdeur</button>
+                <button class="stamp-btn" onclick="addSymbol('raam')">🪟 Raam (120 cm)</button>
+                <button class="stamp-btn" onclick="addSymbol('trap')">🪜 Rechte trap</button>
+                <button class="stamp-btn" onclick="addSymbol('trap-kwart')">🪜 Kwarttrap (met draai)</button>
+                <button class="stamp-btn" onclick="addSymbol('wenteltrap')">🌀 Wenteltrap</button>
+            </div>
+        </div>
+
+        <div class="panel-section">
+            <div class="panel-title">Sanitair & Keuken (ware grootte)</div>
+            <div class="stack">
+                <button class="stamp-btn" onclick="addSymbol('toilet')">🚽 Toilet</button>
+                <button class="stamp-btn" onclick="addSymbol('wastafel')">🪥 Wastafel</button>
+                <button class="stamp-btn" onclick="addSymbol('douche')">🚿 Douche</button>
+                <button class="stamp-btn" onclick="addSymbol('bad')">🛁 Bad</button>
+                <button class="stamp-btn" onclick="addSymbol('aanrecht')">🍳 Aanrecht met kookplaat</button>
+                <button class="stamp-btn" onclick="addSymbol('koelkast')">🧊 Koelkast</button>
+                <button class="stamp-btn" onclick="addSymbol('wasmachine')">🫧 Wasmachine / droger</button>
+            </div>
+        </div>
+
+        <div class="panel-section">
+            <div class="panel-title">Meubilair (ware grootte)</div>
+            <div class="stack">
+                <button class="stamp-btn" onclick="addSymbol('bed')">🛏️ Bed 2-persoons</button>
+                <button class="stamp-btn" onclick="addSymbol('bed1')">🛏️ Bed 1-persoons</button>
+                <button class="stamp-btn" onclick="addSymbol('bank')">🛋️ Bank</button>
+                <button class="stamp-btn" onclick="addSymbol('eettafel')">🍽️ Eettafel + stoelen</button>
+                <button class="stamp-btn" onclick="addSymbol('bureau')">🪑 Bureau</button>
+                <button class="stamp-btn" onclick="addSymbol('kast')">🗄️ Kast</button>
             </div>
         </div>
 
@@ -467,6 +536,11 @@
             <li><b>Ctrl + C / Ctrl + V:</b> Kopiëren en plakken</li>
             <li><b>Ctrl + G / Ctrl + Shift + G:</b> Groeperen / Degroeperen</li>
             <li><b>R:</b> Object 90 graden roteren</li>
+            <li><b>M:</b> Object spiegelen (bijv. trap of deur andersom)</li>
+            <li><b>Trap tekenen:</b> sleep een rechthoek; de lange kant is de looprichting</li>
+            <li><b>Ctrl + V met een afbeelding:</b> plattegrond als achtergrond plakken</li>
+            <li><b>Afbeelding slepen:</b> op het tekenvlak loslaten om te laden</li>
+            <li><b>Muur / lijn:</b> eindpunten klikken vast aan andere muren</li>
         </ul>
         <button onclick="document.getElementById('helpModal').style.display='none'" style="width:100%; padding:10px; font-weight:bold;">Sluiten</button>
     </div>
@@ -477,6 +551,8 @@
     <button onclick="contextAction('back')">Naar Achteren</button>
     <button onclick="contextAction('lock')">🔏 Vastzetten/Losmaken</button>
     <button onclick="contextAction('clone')">Kopiëren</button>
+    <button onclick="contextAction('rotate')">↻ Draaien (R)</button>
+    <button onclick="contextAction('flip')">⇋ Spiegelen (M)</button>
     <button onclick="contextAction('delete')" class="danger-btn">Verwijderen</button>
 </div>
 
@@ -485,6 +561,7 @@
     const canvas = new fabric.Canvas('cadCanvas', {
         width: 1000,
         height: 750,
+        backgroundColor: '#ffffff',
         preserveObjectStacking: true,
         fireMiddleClick: true,
         stopContextMenu: true
@@ -497,40 +574,105 @@
     let isUndoing = false;
     let maxHistory = 20; // Sla tot 20 stappen op in het geheugen
 
+    // Eigenschappen die we naast de standaard Fabric-data bewaren
+    const EXTRA_PROPS = ['cadType', 'symbolType', 'roomName'];
+    let bgImage = null; // huidige achtergrond (plattegrond), los van de undo-geschiedenis
+
+    // Kleine IndexedDB-wrapper: genoeg ruimte voor grote plattegronden
+    const idb = (() => {
+        let dbp = null;
+        function open() {
+            if (!dbp) dbp = new Promise((res, rej) => {
+                const r = indexedDB.open('cadTekenen', 1);
+                r.onupgradeneeded = () => r.result.createObjectStore('kv');
+                r.onsuccess = () => res(r.result);
+                r.onerror = () => rej(r.error);
+            });
+            return dbp;
+        }
+        function tx(mode, fn) {
+            return open().then(db => new Promise((res, rej) => {
+                const t = db.transaction('kv', mode);
+                const req = fn(t.objectStore('kv'));
+                t.oncomplete = () => res(req && req.result);
+                t.onerror = () => rej(t.error);
+            }));
+        }
+        return {
+            get: k => tx('readonly', st => st.get(k)),
+            set: (k, v) => tx('readwrite', st => st.put(v, k)),
+            del: k => tx('readwrite', st => st.delete(k))
+        };
+    })();
+
+    function getScale() { return parseFloat(document.getElementById('scaleInput').value) || 100; }
+
+    function serialize(includeBg) {
+        const o = canvas.toJSON(EXTRA_PROPS);
+        if (!includeBg) delete o.backgroundImage;
+        o.cadScale = getScale();
+        return JSON.stringify(o);
+    }
+
+    // Laad een opgeslagen staat; de achtergrond blijft behouden
+    function loadState(json, cb) {
+        const o = typeof json === 'string' ? JSON.parse(json) : json;
+        if (o.cadScale) document.getElementById('scaleInput').value = o.cadScale;
+        isUndoing = true;
+        canvas.loadFromJSON(o, function() {
+            if (canvas.backgroundImage && canvas.backgroundImage !== bgImage) {
+                bgImage = canvas.backgroundImage; // project met eigen achtergrond
+                persistBg();
+            } else if (bgImage) {
+                canvas.backgroundImage = bgImage;
+            }
+            if (!canvas.backgroundColor) canvas.backgroundColor = '#ffffff';
+            isUndoing = false;
+            gridLines = []; // loadFromJSON heeft de rasterlijnen gewist
+            if (gridEnabled) updateVisualGrid();
+            switchTool(currentTool); // herstel selecteerbaarheid voor huidige tool
+            canvas.renderAll();
+            if (cb) cb();
+        });
+    }
+
+    let persistTimer = null;
+    function schedulePersist(state) {
+        clearTimeout(persistTimer);
+        persistTimer = setTimeout(() => {
+            idb.set('state', state).then(() => {
+                statusBar.style.color = '';
+            }).catch(e => {
+                console.warn('Automatisch bewaren mislukt', e);
+                statusBar.innerText = 'Let op: automatisch bewaren is mislukt. Sla je ontwerp op met 💾 Opslaan.';
+                statusBar.style.color = 'var(--danger)';
+            });
+        }, 400);
+    }
+
+    function persistBg() {
+        if (!bgImage) return idb.del('bg').catch(() => {});
+        return idb.set('bg', {
+            src: bgImage.getSrc(), opacity: bgImage.opacity, visible: bgImage.visible !== false,
+            left: bgImage.left, top: bgImage.top, scaleX: bgImage.scaleX, scaleY: bgImage.scaleY
+        }).catch(e => console.warn('Achtergrond bewaren mislukt', e));
+    }
+
     function saveState() {
         if (isUndoing) return; // Sla niet op tijdens het undo-proces
-        try {
-            const jsonState = JSON.stringify(canvas.toJSON(['cadType','symbolType']));
-            
-            // Voorkom identieke opeenvolgende opnames in de geschiedenis
-            if (historyStack.length > 0 && historyStack[historyStack.length - 1] === jsonState) return;
-            
-            historyStack.push(jsonState);
-            if (historyStack.length > maxHistory) historyStack.shift();
-            
-            localStorage.setItem('cadDrawingState', jsonState);
-            statusBar.style.color = "var(--text-main)"; // Reset kleur als het lukt
-        } catch (e) {
-            console.warn("Lokaal opslaan mislukt. Achtergrond is mogelijk te groot.", e);
-            statusBar.innerText = "Let op: Ontwerp is te groot om automatisch te bewaren! Download je ontwerp handmatig.";
-            statusBar.style.color = "var(--danger)";
-        }
+        const state = serialize(false);
+        // Voorkom identieke opeenvolgende opnames in de geschiedenis
+        if (historyStack.length > 0 && historyStack[historyStack.length - 1] === state) return;
+        historyStack.push(state);
+        if (historyStack.length > maxHistory) historyStack.shift();
+        schedulePersist(state);
     }
 
     function undo() {
         if (historyStack.length > 1) {
-            isUndoing = true;
             historyStack.pop(); // Verwijder de huidige stap
-            const previousState = historyStack[historyStack.length - 1]; // Pak de vorige stap
-            
-            canvas.loadFromJSON(previousState, function() {
-                isUndoing = false;
-                gridLines = []; // loadFromJSON heeft de rasterlijnen gewist
-                if (gridEnabled) updateVisualGrid();
-                switchTool(currentTool); // herstel selecteerbaarheid voor huidige tool
-                canvas.renderAll();
-                try { localStorage.setItem('cadDrawingState', previousState); } catch(e) {}
-            });
+            const previousState = historyStack[historyStack.length - 1];
+            loadState(previousState, () => schedulePersist(previousState));
         }
     }
 
@@ -611,6 +753,16 @@
         saveState();
     }
 
+    // Spiegelen (sneltoets M)
+    function flipSelected() {
+        const a = canvas.getActiveObject();
+        if (!a || a.lockScalingX) return;
+        a.set('flipX', !a.flipX);
+        a.setCoords();
+        canvas.requestRenderAll();
+        saveState();
+    }
+
     function setupAutoSave() {
         canvas.on('object:added', saveState);
         canvas.on('object:modified', saveState);
@@ -618,30 +770,9 @@
         canvas.on('path:created', saveState);
     }
 
-    const savedData = localStorage.getItem('cadDrawingState');
-    if (savedData) {
-        try {
-            canvas.loadFromJSON(savedData, function() {
-                canvas.renderAll();
-                historyStack.push(savedData); // Start de geschiedenis met de geladen data
-                setupAutoSave();
-                updateStatus();
-                if (gridEnabled) updateVisualGrid(); // Herlaad het raster
-            });
-        } catch(e) {
-            console.error("Kon opgeslagen data niet laden", e);
-            historyStack.push(JSON.stringify(canvas.toJSON(['cadType','symbolType'])));
-            setupAutoSave();
-        }
-    } else {
-        historyStack.push(JSON.stringify(canvas.toJSON(['cadType','symbolType'])));
-        setupAutoSave();
-    }
-
     // Reset Zoom en Pan naar originele positie
     function resetView() {
-        canvas.setZoom(1);
-        canvas.viewportTransform = [1, 0, 0, 1, 0, 0];
+        canvas.setViewportTransform([1, 0, 0, 1, 0, 0]);
         updateStatus();
         canvas.renderAll();
     }
@@ -722,8 +853,8 @@
     }
     
     function updateBgOpacity(val) {
-        if (canvas.backgroundImage) {
-            canvas.backgroundImage.opacity = parseInt(val) / 100;
+        if (bgImage) {
+            bgImage.opacity = parseInt(val) / 100;
             canvas.requestRenderAll();
         }
     }
@@ -780,6 +911,7 @@
         if (e.key === 'Delete' || e.key === 'Backspace') {
             deleteSelected();
         }
+        if ((e.key === 'm' || e.key === 'M') && !e.ctrlKey && !e.metaKey) flipSelected();
         // Rotereren met R
         if ((e.key === 'r' || e.key === 'R') && !e.ctrlKey && !e.metaKey) {
             rotateSelected();
@@ -803,10 +935,7 @@
         if ((e.ctrlKey || e.metaKey) && (e.key === 'c' || e.key === 'C')) {
             copySelected();
         }
-        if ((e.ctrlKey || e.metaKey) && (e.key === 'v' || e.key === 'V')) {
-            e.preventDefault(); // Voorkom browser-default
-            pasteSelected();
-        }
+        // Ctrl+V wordt afgehandeld in het 'paste'-event (ook voor afbeeldingen)
     });
 
     window.addEventListener('keyup', function(e) {
@@ -856,6 +985,8 @@
         if (action === 'back') canvas.sendToBack(contextTarget);
         if (action === 'delete') canvas.remove(contextTarget);
         if (action === 'lock') { canvas.setActiveObject(contextTarget); toggleLock(); }
+        if (action === 'rotate') { canvas.setActiveObject(contextTarget); rotateSelected(); }
+        if (action === 'flip') { canvas.setActiveObject(contextTarget); flipSelected(); }
         if (action === 'clone') {
             contextTarget.clone(function(cloned) {
                 cloned.set({ left: cloned.left + 20, top: cloned.top + 20, evented: true });
@@ -934,15 +1065,16 @@
         }
         
         // RECHTHOEK & CIRKEL MODUS
-        if (currentTool === 'rect' || currentTool === 'circle') {
+        if (currentTool === 'rect' || currentTool === 'circle' || currentTool === 'stair') {
             isDrawingLine = true;
             let startX = gridEnabled ? Math.round(pointer.x / gridSize) * gridSize : pointer.x;
             let startY = gridEnabled ? Math.round(pointer.y / gridSize) * gridSize : pointer.y;
 
-            if (currentTool === 'rect') {
+            if (currentTool === 'rect' || currentTool === 'stair') {
                 activeLine = new fabric.Rect({
                     left: startX, top: startY, width: 0, height: 0, originX: 'left', originY: 'top',
-                    fill: 'transparent', stroke: customColor.value, strokeWidth: parseInt(customWidth.value),
+                    fill: 'transparent', stroke: currentTool === 'stair' ? '#333' : customColor.value,
+                    strokeWidth: currentTool === 'stair' ? 1.5 : parseInt(customWidth.value),
                     selectable: false, evented: false, cadType: 'shape'
                 });
             } else {
@@ -961,11 +1093,15 @@
         }
 
         // RECHTE LIJNEN, LEIDINGEN & MAATLIJN MODUS
-        if (currentTool === 'line' || currentTool.startsWith('pipe-') || currentTool === 'measure') {
+        if (currentTool === 'line' || currentTool === 'wall' || currentTool.startsWith('pipe-') || currentTool === 'measure') {
             isDrawingLine = true;
             
             let startX = gridEnabled ? Math.round(pointer.x / gridSize) * gridSize : pointer.x;
             let startY = gridEnabled ? Math.round(pointer.y / gridSize) * gridSize : pointer.y;
+            if (!gridEnabled && document.getElementById('snapObjectsCheck').checked) {
+                const sp = snapToEndpoints(startX, startY, null);
+                startX = sp.x; startY = sp.y;
+            }
             let points = [ startX, startY, startX, startY ];
             
             let strokeColor = customColor.value;
@@ -974,7 +1110,9 @@
             let lineOpacity = 1;
 
             // Definieer specifieke eigenschappen per leidingtype
+            let lineCap = 'round';
             if (currentTool === 'measure') { strokeColor = '#9ece6a'; strokeWidth = 2; strokeDash = [5, 5]; }
+            else if (currentTool === 'wall') { strokeColor = '#3a3a3a'; strokeWidth = wallPx(); lineCap = 'square'; }
             else if (currentTool === 'pipe-electra') { strokeColor = '#fbdf11'; strokeWidth = 5; }
             else if (currentTool === 'pipe-koudwater') { strokeColor = '#00aaff'; strokeWidth = 4; }
             else if (currentTool === 'pipe-warmwater') { strokeColor = '#ff3333'; strokeWidth = 4; }
@@ -992,8 +1130,9 @@
                 selectable: currentTool !== 'measure', // Maatlijn wordt gegroepeerd en dán pas selecteerbaar
                 hasControls: true,
                 strokeDashArray: strokeDash,
-                strokeLineCap: 'round',
-                cadType: currentTool === 'measure' ? 'text' : 'pipe'
+                strokeLineCap: lineCap,
+                cadType: currentTool === 'measure' ? 'text' : (currentTool === 'wall' ? 'wall' : 'pipe'),
+                symbolType: currentTool === 'line' || currentTool === 'measure' ? undefined : currentTool
             });
             isUndoing = true;
             canvas.add(activeLine);
@@ -1031,12 +1170,12 @@
         }
         
         // Vormen updaten tijdens slepen
-        if (isDrawingLine && activeLine && (currentTool === 'rect' || currentTool === 'circle')) {
+        if (isDrawingLine && activeLine && (currentTool === 'rect' || currentTool === 'circle' || currentTool === 'stair')) {
             let pointer = canvas.getPointer(o.e);
             let targetX = gridEnabled ? Math.round(pointer.x / gridSize) * gridSize : pointer.x;
             let targetY = gridEnabled ? Math.round(pointer.y / gridSize) * gridSize : pointer.y;
             
-            if (currentTool === 'rect') {
+            if (currentTool === 'rect' || currentTool === 'stair') {
                 let w = Math.abs(targetX - activeLine.startX);
                 let h = Math.abs(targetY - activeLine.startY);
                 activeLine.set({ width: w, height: h });
@@ -1067,17 +1206,26 @@
             }
 
             if (document.getElementById('snapObjectsCheck').checked && !gridEnabled && !o.e.shiftKey) {
-                let snapDist = 15;
+                let snapDist = 15 / canvas.getZoom();
+                let snapped = false;
                 canvas.getObjects().forEach(obj => {
                     if (obj.cadType === 'symbol') {
                         if (Math.abs(targetX - obj.left) < snapDist && Math.abs(targetY - obj.top) < snapDist) {
-                            targetX = obj.left; targetY = obj.top;
+                            targetX = obj.left; targetY = obj.top; snapped = true;
                         }
                     }
                 });
+                if (!snapped && currentTool !== 'area') {
+                    const sp = snapToEndpoints(targetX, targetY, activeLine);
+                    targetX = sp.x; targetY = sp.y;
+                }
             }
 
             activeLine.set({ x2: targetX, y2: targetY });
+            if (currentTool !== 'measure' && currentTool !== 'area' && currentTool !== 'calibrate') {
+                let len = Math.hypot(targetX - activeLine.x1, targetY - activeLine.y1) / getScale();
+                statusBar.innerText = `Lengte: ${len.toFixed(2)} m` + (currentTool === 'wall' ? ` | Muurdikte: ${document.getElementById('wallThickness').value} cm` : '') + ' | Shift = recht';
+            }
             
             // Real-time tekst bijwerken van de maatlijn
             if (currentTool === 'measure' && activeMeasureText) {
@@ -1124,8 +1272,9 @@
                 let meters = prompt("Hoeveel meter is deze getrokken lijn in werkelijkheid?", "1.0");
                 if (meters && !isNaN(parseFloat(meters))) {
                     let pxPerMeter = distPx / parseFloat(meters);
-                    document.getElementById('scaleInput').value = Math.round(pxPerMeter);
-                    alert(`Schaal succesvol gekalibreerd en ingesteld op ${Math.round(pxPerMeter)} pixels per meter.`);
+                    document.getElementById('scaleInput').value = Math.round(pxPerMeter * 10) / 10;
+                    saveState();
+                    alert(`Schaal ingesteld op ${Math.round(pxPerMeter)} pixels per meter. Muren en symbolen krijgen nu de juiste grootte.`);
                 }
             }
             switchTool('select');
@@ -1152,6 +1301,19 @@
             }
             if (activeLine && (currentTool === 'rect' || currentTool === 'circle')) {
                 activeLine.set({ selectable: true, evented: true });
+            }
+            // Getekende rechthoek omzetten naar een rechte trap
+            if (activeLine && currentTool === 'stair') {
+                const r = activeLine;
+                isUndoing = true; canvas.remove(r); isUndoing = false;
+                const stair = buildStair(r.left, r.top, r.width, r.height);
+                canvas.add(stair);
+                activeLine = null;
+                const steps = stair.stepCount;
+                updateStatus();
+                statusBar.innerText = `Trap getekend: ${steps} treden. Pijl wijst omhoog (looprichting OP). R = draaien, M = spiegelen.`;
+                canvas.renderAll();
+                return;
             }
             if(activeLine) {
                 activeLine.setCoords();
@@ -1191,6 +1353,7 @@
             }
 
             // Na het trekken van een leiding, herstel naar selectietool als gewenst, of blijf in modus
+            updateStatus();
             canvas.renderAll();
             saveState(); // Zorg dat de nieuw getrokken lijn direct wordt opgeslagen
         }
@@ -1231,12 +1394,14 @@
         let polygon = new fabric.Polygon(pts, {
             fill: 'rgba(158, 206, 106, 0.2)', stroke: '#9ece6a', strokeWidth: 2, objectCaching: false
         });
-        let label = new fabric.Text(m2.toFixed(2) + ' m²', {
+        let roomName = (prompt('Naam van de ruimte (mag leeg blijven):', '') || '').trim();
+        let label = new fabric.Text((roomName ? roomName + '\n' : '') + m2.toFixed(2).replace('.', ',') + ' m²', {
+            textAlign: 'center',
             left: cx / pts.length, top: cy / pts.length, originX: 'center', originY: 'center',
             fontSize: parseInt(document.getElementById('fontSize').value) || 20,
             fill: '#9ece6a', backgroundColor: 'rgba(26, 27, 38, 0.85)'
         });
-        let group = new fabric.Group([polygon, label], { cadType: 'text', selectable: false, evented: false });
+        let group = new fabric.Group([polygon, label], { cadType: 'text', symbolType: 'ruimte', roomName: roomName + '|' + m2.toFixed(2), selectable: false, evented: false });
         canvas.add(group); // object:added slaat de staat op
         canvas.requestRenderAll();
     }
@@ -1299,141 +1464,383 @@
     });
 
 
-    // 3. Technische Componenten Stempels Genereren (Architectonische Groepen)
+    // 3. Symbolen
+    const SYMBOL_LABELS = {
+        wcd: 'Wandcontactdoos', 'wcd-dubbel': 'Wandcontactdoos dubbel', schakelaar: 'Schakelaar', lichtpunt: 'Lichtpunt',
+        rookmelder: 'Rookmelder', lasdoos: 'Lasdoos', groepenkast: 'Meterkast / groepenkast',
+        waterpunt: 'Wateraansluiting', radiator: 'Radiator', warmtepomp: 'Warmtepomp / CV',
+        rj45: 'Data (RJ45)', wifi: 'WiFi access point', serverkast: 'Serverkast',
+        deur: 'Deur', 'deur-dubbel': 'Dubbele deur', schuifdeur: 'Schuifdeur', raam: 'Raam', trap: 'Trap', 'trap-kwart': 'Kwarttrap', wenteltrap: 'Wenteltrap',
+        toilet: 'Toilet', wastafel: 'Wastafel', douche: 'Douche', bad: 'Bad', aanrecht: 'Aanrecht',
+        koelkast: 'Koelkast', wasmachine: 'Wasmachine / droger',
+        bed: 'Bed 2-persoons', bed1: 'Bed 1-persoons', bank: 'Bank', eettafel: 'Eettafel', bureau: 'Bureau', kast: 'Kast',
+        wall: 'Muur', 'pipe-electra': 'Elektra PVC buis', 'pipe-koudwater': 'Koud water leiding',
+        'pipe-warmwater': 'Warm water leiding', 'pipe-vloerverwarming': 'Vloerverwarming', 'pipe-afvoer': 'Vuilwaterafvoer',
+        'pipe-kabelgoot': 'Kabelgoot'
+    };
+
+    function wallPx() { return (parseFloat(document.getElementById('wallThickness').value) || 10) / 100 * getScale(); }
+
+    // Bouw de onderdelen van een symbool. Bouwkundige symbolen in meters (ware grootte),
+    // installatiesymbolen in pixels (geschaald met de schaal en de schuifregelaar).
+    function buildSymbol(type) {
+        const m = v => v * getScale();       // meter -> pixels
+        const INK = '#333333';
+        const st = (extra) => Object.assign({ fill: 'transparent', stroke: INK, strokeWidth: 1.5, originX: 'center', originY: 'center' }, extra);
+        const rect = (w, h, x, y, extra) => new fabric.Rect(st(Object.assign({ width: m(w), height: m(h), left: m(x || 0), top: m(y || 0) }, extra)));
+        const line = (x1, y1, x2, y2, extra) => new fabric.Line([m(x1), m(y1), m(x2), m(y2)], Object.assign({ stroke: INK, strokeWidth: 1.5 }, extra));
+        const ell = (rx, ry, x, y, extra) => new fabric.Ellipse(st(Object.assign({ rx: m(rx), ry: m(ry), left: m(x || 0), top: m(y || 0) }, extra)));
+        const txt = (t, size, x, y, extra) => new fabric.Text(t, Object.assign({ fontSize: m(size), fill: INK, originX: 'center', originY: 'center', left: m(x || 0), top: m(y || 0), fontFamily: 'Segoe UI, Arial' }, extra));
+        const arc = (r, extra) => new fabric.Path(`M ${m(r)} 0 A ${m(r)} ${m(r)} 0 0 0 0 ${-m(r)}`, Object.assign({ fill: '', stroke: INK, strokeWidth: 1, strokeDashArray: [4, 3] }, extra));
+
+        switch (type) {
+            // ---------- Installatie (pictogrammen) ----------
+            case 'wcd': {
+                const c = '#009e85';
+                return { icon: true, els: [
+                    new fabric.Circle({ radius: 12, fill: 'transparent', stroke: c, strokeWidth: 2, originX: 'center', originY: 'center' }),
+                    new fabric.Line([0, -6, 22, -6], { stroke: c, strokeWidth: 2 }),
+                    new fabric.Line([0, 6, 22, 6], { stroke: c, strokeWidth: 2 })] };
+            }
+            case 'wcd-dubbel': {
+                const c = '#009e85';
+                return { icon: true, els: [
+                    new fabric.Circle({ radius: 12, fill: 'transparent', stroke: c, strokeWidth: 2, left: -10, top: 0, originX: 'center', originY: 'center' }),
+                    new fabric.Circle({ radius: 12, fill: 'transparent', stroke: c, strokeWidth: 2, left: 10, top: 0, originX: 'center', originY: 'center' }),
+                    new fabric.Line([-10, -6, 25, -6], { stroke: c, strokeWidth: 2 }),
+                    new fabric.Line([-10, 6, 25, 6], { stroke: c, strokeWidth: 2 })] };
+            }
+            case 'schakelaar': {
+                const c = '#c000c0';
+                return { icon: true, els: [
+                    new fabric.Circle({ radius: 10, fill: 'transparent', stroke: c, strokeWidth: 2, originX: 'center', originY: 'center' }),
+                    new fabric.Line([0, 0, 18, -18], { stroke: c, strokeWidth: 2 }),
+                    new fabric.Line([18, -18, 24, -12], { stroke: c, strokeWidth: 2 })] };
+            }
+            case 'lichtpunt': {
+                const c = '#c99a00';
+                return { icon: true, els: [
+                    new fabric.Circle({ radius: 14, fill: 'transparent', stroke: c, strokeWidth: 2, originX: 'center', originY: 'center' }),
+                    new fabric.Line([-10, -10, 10, 10], { stroke: c, strokeWidth: 2, originX: 'center', originY: 'center' }),
+                    new fabric.Line([-10, 10, 10, -10], { stroke: c, strokeWidth: 2, originX: 'center', originY: 'center' })] };
+            }
+            case 'rookmelder': {
+                const c = '#e0304e';
+                return { icon: true, els: [
+                    new fabric.Rect({ width: 26, height: 26, fill: 'transparent', stroke: c, strokeWidth: 2, originX: 'center', originY: 'center' }),
+                    new fabric.Text('RM', { fontSize: 12, fill: c, originX: 'center', originY: 'center', fontWeight: 'bold' })] };
+            }
+            case 'lasdoos':
+                return { icon: true, els: [new fabric.Circle({ radius: 6, fill: '#e6c200', stroke: '#a08700', strokeWidth: 1, originX: 'center', originY: 'center' })] };
+            case 'groepenkast': {
+                const c = '#c99a00';
+                return { icon: true, els: [
+                    new fabric.Rect({ width: 40, height: 26, fill: '#fff8d6', stroke: c, strokeWidth: 2, originX: 'center', originY: 'center' }),
+                    new fabric.Path('M 3 -10 L -5 2 L 1 2 L -3 11 L 7 -2 L 1 -2 Z', { fill: c, stroke: c, strokeWidth: 1, originX: 'center', originY: 'center' })] };
+            }
+            case 'waterpunt': {
+                const c = '#0090c0';
+                return { icon: true, els: [
+                    new fabric.Circle({ radius: 12, fill: 'transparent', stroke: c, strokeWidth: 2, originX: 'center', originY: 'center' }),
+                    new fabric.Circle({ radius: 5, fill: c, originX: 'center', originY: 'center' })] };
+            }
+            case 'radiator': {
+                const c = '#b03030';
+                const els = [new fabric.Rect({ width: 45, height: 14, fill: 'transparent', stroke: c, strokeWidth: 2, originX: 'center', originY: 'center' })];
+                [-15, -5, 5, 15].forEach(x => els.push(new fabric.Line([x, -7, x, 7], { stroke: c, strokeWidth: 1 })));
+                return { icon: true, els };
+            }
+            case 'warmtepomp': {
+                const c = '#3d8b2f';
+                return { icon: true, els: [
+                    new fabric.Rect({ width: 35, height: 35, fill: '#eef7ea', stroke: c, strokeWidth: 2, originX: 'center', originY: 'center' }),
+                    new fabric.Text('WP', { fontSize: 14, fill: c, originX: 'center', originY: 'center', fontWeight: 'bold' })] };
+            }
+            case 'rj45': {
+                const c = '#6a3cc8';
+                return { icon: true, els: [
+                    new fabric.Triangle({ width: 26, height: 22, fill: 'transparent', stroke: c, strokeWidth: 2, originX: 'center', originY: 'center' }),
+                    new fabric.Text('D', { fontSize: 11, fill: c, originX: 'center', originY: 'center', top: 3, fontWeight: 'bold' })] };
+            }
+            case 'wifi': {
+                const c = '#0070c0';
+                return { icon: true, els: [
+                    new fabric.Circle({ radius: 12, fill: 'transparent', stroke: c, strokeWidth: 2, originX: 'center', originY: 'center' }),
+                    new fabric.Text('AP', { fontSize: 10, fill: c, originX: 'center', originY: 'center', fontWeight: 'bold' }),
+                    new fabric.Path('M -9 -16 Q 0 -24 9 -16', { fill: '', stroke: c, strokeWidth: 2 }),
+                    new fabric.Path('M -15 -20 Q 0 -33 15 -20', { fill: '', stroke: c, strokeWidth: 2 })] };
+            }
+
+            // ---------- Bouwkundig (ware grootte) ----------
+            case 'deur': {
+                const w = 0.9;
+                return { els: [
+                    line(0, 0, w, 0, { stroke: '#999', strokeWidth: 1 }),
+                    line(0, 0, 0, -w, { strokeWidth: 3 }),
+                    arc(w)] };
+            }
+            case 'deur-dubbel': {
+                const w = 0.7;
+                return { els: [
+                    line(-w, 0, w, 0, { stroke: '#999', strokeWidth: 1 }),
+                    line(-w, 0, -w, -w, { strokeWidth: 3 }),
+                    line(w, 0, w, -w, { strokeWidth: 3 }),
+                    new fabric.Path(`M ${m(0)} 0 A ${m(w)} ${m(w)} 0 0 0 ${-m(w)} ${-m(w)}`, { fill: '', stroke: INK, strokeWidth: 1, strokeDashArray: [4, 3] }),
+                    new fabric.Path(`M ${m(0)} 0 A ${m(w)} ${m(w)} 0 0 1 ${m(w)} ${-m(w)}`, { fill: '', stroke: INK, strokeWidth: 1, strokeDashArray: [4, 3] })] };
+            }
+            case 'schuifdeur': {
+                return { els: [
+                    rect(1.0, 0.04, -0.25, -0.03, { fill: '#ffffff' }),
+                    rect(1.0, 0.04, 0.25, 0.03, { fill: '#ffffff' }),
+                    line(0.35, -0.12, 0.65, -0.12, { strokeWidth: 1 }),
+                    new fabric.Triangle({ width: m(0.06), height: m(0.06), fill: INK, angle: 90, left: m(0.68), top: m(-0.12), originX: 'center', originY: 'center' })] };
+            }
+            case 'raam': {
+                const w = 1.2, t = (parseFloat(document.getElementById('wallThickness').value) || 10) / 100;
+                return { els: [
+                    rect(w, t, 0, 0, { fill: '#ffffff', strokeWidth: 1 }),
+                    line(-w / 2, 0, w / 2, 0, { strokeWidth: 1 }),
+                    line(-w / 2, -t / 4, w / 2, -t / 4, { strokeWidth: 0.75 })] };
+            }
+            case 'trap': {
+                const w = 0.9, L = 3.0, n = 14, els = [rect(w, L, 0, 0, { fill: '#ffffff' })];
+                for (let i = 1; i < n; i++) els.push(line(-w / 2, -L / 2 + i * L / n, w / 2, -L / 2 + i * L / n, { strokeWidth: 1 }));
+                els.push(line(0, L / 2 - 0.15, 0, -L / 2 + 0.3, { strokeWidth: 1.5 }));
+                els.push(new fabric.Triangle({ width: m(0.2), height: m(0.25), fill: INK, left: m(0), top: m(-L / 2 + 0.25), originX: 'center', originY: 'center' }));
+                els.push(txt('OP', 0.18, 0.2, L / 2 - 0.3));
+                return { els };
+            }
+            case 'trap-kwart': {
+                // Rechte loop omhoog, kwartslag met draaitreden, korte loop naar rechts
+                const B = 0.9, run1 = 2.0, run2 = 0.9, n1 = 9, n2 = 4, els = [];
+                els.push(rect(B, run1, B / 2, B + run1 / 2, { fill: '#ffffff' }));
+                els.push(rect(B, B, B / 2, B / 2, { fill: '#ffffff' }));
+                els.push(rect(run2, B, B + run2 / 2, B / 2, { fill: '#ffffff' }));
+                for (let i = 1; i < n1; i++) els.push(line(0, B + i * run1 / n1, B, B + i * run1 / n1, { strokeWidth: 1 }));
+                for (let i = 1; i < n2; i++) els.push(line(B + i * run2 / n2, 0, B + i * run2 / n2, B, { strokeWidth: 1 }));
+                [[0, B * 0.5], [0, 0], [B * 0.5, 0]].forEach(([px, py]) => els.push(line(B, B, px, py, { strokeWidth: 1 })));
+                els.push(new fabric.Polyline([{ x: m(B / 2), y: m(B + run1 - 0.15) }, { x: m(B / 2), y: m(B / 2) }, { x: m(B + run2 - 0.2), y: m(B / 2) }], { fill: '', stroke: INK, strokeWidth: 1.5 }));
+                els.push(new fabric.Triangle({ width: m(0.2), height: m(0.22), fill: INK, angle: 90, left: m(B + run2 - 0.12), top: m(B / 2), originX: 'center', originY: 'center' }));
+                return { els };
+            }
+            case 'wenteltrap': {
+                const R = 0.8, n = 14, els = [new fabric.Circle(st({ radius: m(R), fill: '#ffffff' })), new fabric.Circle(st({ radius: m(0.08), fill: INK }))];
+                for (let i = 0; i < n; i++) {
+                    const a = i / n * Math.PI * 2;
+                    els.push(line(Math.cos(a) * 0.08, Math.sin(a) * 0.08, Math.cos(a) * R, Math.sin(a) * R, { strokeWidth: 1 }));
+                }
+                els.push(new fabric.Path(`M ${m(0.5)} 0 A ${m(0.5)} ${m(0.5)} 0 1 1 0 ${-m(0.5)}`, { fill: '', stroke: INK, strokeWidth: 1.5 }));
+                els.push(new fabric.Triangle({ width: m(0.14), height: m(0.16), fill: INK, angle: 90, left: m(0.07), top: -m(0.5), originX: 'center', originY: 'center' }));
+                return { els };
+            }
+            case 'serverkast':
+                return { els: [
+                    rect(0.6, 0.8, 0, 0, { fill: '#f2f2f2' }),
+                    line(-0.3, -0.4, 0.3, 0.4, { strokeWidth: 1, stroke: '#888' }),
+                    line(-0.3, 0.4, 0.3, -0.4, { strokeWidth: 1, stroke: '#888' }),
+                    txt('IT', 0.18, 0, 0, { fontWeight: 'bold', backgroundColor: '#f2f2f2' })] };
+
+            // ---------- Sanitair & keuken ----------
+            case 'toilet':
+                return { els: [
+                    rect(0.42, 0.18, 0, -0.27, { fill: '#ffffff', rx: m(0.03), ry: m(0.03) }),
+                    ell(0.18, 0.25, 0, 0.1, { fill: '#ffffff' }),
+                    ell(0.12, 0.17, 0, 0.12, { strokeWidth: 1 })] };
+            case 'wastafel':
+                return { els: [
+                    rect(0.6, 0.45, 0, 0, { fill: '#ffffff', rx: m(0.04), ry: m(0.04) }),
+                    ell(0.22, 0.14, 0, 0.04, { strokeWidth: 1 }),
+                    new fabric.Circle(st({ radius: m(0.025), left: 0, top: m(-0.15), fill: INK }))] };
+            case 'douche':
+                return { els: [
+                    rect(0.9, 0.9, 0, 0, { fill: '#ffffff' }),
+                    line(-0.45, -0.45, 0.45, 0.45, { strokeWidth: 0.75 }),
+                    line(-0.45, 0.45, 0.45, -0.45, { strokeWidth: 0.75 }),
+                    new fabric.Circle(st({ radius: m(0.04), left: 0, top: 0, fill: '#ffffff' }))] };
+            case 'bad':
+                return { els: [
+                    rect(1.7, 0.75, 0, 0, { fill: '#ffffff' }),
+                    rect(1.5, 0.58, 0.02, 0, { rx: m(0.25), ry: m(0.25), strokeWidth: 1 }),
+                    new fabric.Circle(st({ radius: m(0.035), left: m(-0.6), top: 0 }))] };
+            case 'aanrecht':
+                return { els: [
+                    rect(2.4, 0.6, 0, 0, { fill: '#ffffff' }),
+                    rect(0.5, 0.4, -0.75, 0, { rx: m(0.04), ry: m(0.04), strokeWidth: 1 }),
+                    new fabric.Circle(st({ radius: m(0.08), left: m(0.45), top: m(-0.12), strokeWidth: 1 })),
+                    new fabric.Circle(st({ radius: m(0.08), left: m(0.75), top: m(-0.12), strokeWidth: 1 })),
+                    new fabric.Circle(st({ radius: m(0.08), left: m(0.45), top: m(0.12), strokeWidth: 1 })),
+                    new fabric.Circle(st({ radius: m(0.08), left: m(0.75), top: m(0.12), strokeWidth: 1 }))] };
+            case 'koelkast':
+                return { els: [rect(0.6, 0.6, 0, 0, { fill: '#ffffff' }), txt('K', 0.25, 0, 0)] };
+            case 'wasmachine':
+                return { els: [rect(0.6, 0.6, 0, 0, { fill: '#ffffff' }), new fabric.Circle(st({ radius: m(0.2), strokeWidth: 1 })), txt('WM', 0.12, 0, 0)] };
+
+            // ---------- Meubilair ----------
+            case 'bed':
+                return { els: [
+                    rect(1.6, 2.0, 0, 0, { fill: '#ffffff' }),
+                    rect(0.65, 0.35, -0.4, -0.72, { rx: m(0.06), ry: m(0.06), strokeWidth: 1 }),
+                    rect(0.65, 0.35, 0.4, -0.72, { rx: m(0.06), ry: m(0.06), strokeWidth: 1 }),
+                    line(-0.8, -0.35, 0.8, -0.35, { strokeWidth: 1 })] };
+            case 'bed1':
+                return { els: [
+                    rect(0.9, 2.0, 0, 0, { fill: '#ffffff' }),
+                    rect(0.65, 0.35, 0, -0.72, { rx: m(0.06), ry: m(0.06), strokeWidth: 1 }),
+                    line(-0.45, -0.35, 0.45, -0.35, { strokeWidth: 1 })] };
+            case 'bank':
+                return { els: [
+                    rect(2.2, 0.9, 0, 0, { fill: '#ffffff' }),
+                    rect(2.2, 0.2, 0, -0.35, { strokeWidth: 1 }),
+                    rect(0.2, 0.7, -1.0, 0.1, { strokeWidth: 1 }),
+                    rect(0.2, 0.7, 1.0, 0.1, { strokeWidth: 1 }),
+                    line(0, -0.25, 0, 0.45, { strokeWidth: 1 })] };
+            case 'eettafel': {
+                const els = [rect(1.8, 0.9, 0, 0, { fill: '#ffffff' })];
+                [-0.5, 0.5].forEach(x => {
+                    els.push(rect(0.42, 0.42, x, -0.7, { strokeWidth: 1, fill: '#ffffff' }));
+                    els.push(rect(0.42, 0.42, x, 0.7, { strokeWidth: 1, fill: '#ffffff' }));
+                });
+                return { els };
+            }
+            case 'bureau':
+                return { els: [
+                    rect(1.4, 0.7, 0, 0, { fill: '#ffffff' }),
+                    rect(0.45, 0.45, 0, 0.6, { strokeWidth: 1, fill: '#ffffff' }),
+                    line(-0.2, 0.83, 0.2, 0.83, { strokeWidth: 3 })] };
+            case 'kast':
+                return { els: [
+                    rect(1.0, 0.6, 0, 0, { fill: '#ffffff' }),
+                    line(-0.5, -0.3, 0.5, 0.3, { strokeWidth: 0.75 }),
+                    line(-0.5, 0.3, 0.5, -0.3, { strokeWidth: 0.75 })] };
+        }
+        return null;
+    }
+
+    // Rechte trap in een rechthoek: treden van ca. 23 cm, pijl in de looprichting
+    function buildStair(x, y, w, h) {
+        const INK = '#333333', vertical = h >= w;
+        const L = vertical ? h : w, B = vertical ? w : h;
+        const n = Math.max(2, Math.round(L / (0.23 * getScale())));
+        const els = [new fabric.Rect({ left: x, top: y, width: w, height: h, fill: '#ffffff', stroke: INK, strokeWidth: 1.5 })];
+        for (let i = 1; i < n; i++) {
+            const t = i * L / n;
+            els.push(vertical ? new fabric.Line([x, y + t, x + w, y + t], { stroke: INK, strokeWidth: 1 })
+                              : new fabric.Line([x + t, y, x + t, y + h], { stroke: INK, strokeWidth: 1 }));
+        }
+        const head = Math.min(B * 0.35, L / n * 1.2);
+        if (vertical) {
+            const cx = x + w / 2;
+            els.push(new fabric.Line([cx, y + h - L / n / 2, cx, y + head], { stroke: INK, strokeWidth: 1.5 }));
+            els.push(new fabric.Triangle({ left: cx, top: y + head / 2, width: head, height: head, fill: INK, originX: 'center', originY: 'center' }));
+        } else {
+            const cy = y + h / 2;
+            els.push(new fabric.Line([x + L / n / 2, cy, x + w - head, cy], { stroke: INK, strokeWidth: 1.5 }));
+            els.push(new fabric.Triangle({ left: x + w - head / 2, top: cy, width: head, height: head, fill: INK, angle: 90, originX: 'center', originY: 'center' }));
+        }
+        const g = new fabric.Group(els, { cadType: 'symbol', symbolType: 'trap', selectable: false, evented: false });
+        g.stepCount = n;
+        return g;
+    }
+
+    function viewCenter() {
+        const center = canvas.getCenter();
+        const zoom = canvas.getZoom();
+        const vpt = canvas.viewportTransform;
+        let x = (center.left - vpt[4]) / zoom, y = (center.top - vpt[5]) / zoom;
+        if (gridEnabled) { x = Math.round(x / gridSize) * gridSize; y = Math.round(y / gridSize) * gridSize; }
+        return { x, y };
+    }
+
     function addSymbol(type) {
         // Switch direct naar selectietool zodat het geplaatste object gemanipuleerd kan worden
         switchTool('select');
-
-        let elements = [];
-        let center = canvas.getCenter();
-        
-        // Bereken gecentreerde positie rekening houdend met de huidige zoom/pan transformatie
-        let zoom = canvas.getZoom();
-        let vpt = canvas.viewportTransform;
-        let posX = (center.left - vpt[4]) / zoom;
-        let posY = (center.top - vpt[5]) / zoom;
-
-        if (gridEnabled) { // Laat symbolen ook netjes op het raster snappen
-            posX = Math.round(posX / gridSize) * gridSize;
-            posY = Math.round(posY / gridSize) * gridSize;
+        const built = buildSymbol(type);
+        if (!built) return;
+        const pos = viewCenter();
+        const symbolGroup = new fabric.Group(built.els, {
+            left: pos.x, top: pos.y, originX: 'center', originY: 'center',
+            cornerColor: 'white', cornerStrokeColor: '#333', cornerSize: 8, transparentCorners: false,
+            cadType: 'symbol', symbolType: type
+        });
+        if (built.icon) {
+            // Pictogrammen: standaard ~25 cm groot, plus de schuifregelaar
+            const f = (parseInt(document.getElementById('symbolScale').value) || 100) / 100 * getScale() / 100;
+            symbolGroup.scale(f);
         }
-
-        if (type === 'wcd') {
-            // Wandcontactdoos normsymbool: Cirkel met twee parallelle pennen
-            let circle = new fabric.Circle({ radius: 12, fill: 'transparent', stroke: '#00ffcc', strokeWidth: 2, originX: 'center', originY: 'center' });
-            let pin1 = new fabric.Line([0, -6, 22, -6], { stroke: '#00ffcc', strokeWidth: 2 });
-            let pin2 = new fabric.Line([0, 6, 22, 6], { stroke: '#00ffcc', strokeWidth: 2 });
-            elements = [circle, pin1, pin2];
-        } 
-        else if (type === 'wcd-dubbel') {
-            // Dubbele WCD normsymbool
-            let circle1 = new fabric.Circle({ radius: 12, fill: 'transparent', stroke: '#00ffcc', strokeWidth: 2, left: -10, top: 0, originX: 'center', originY: 'center' });
-            let circle2 = new fabric.Circle({ radius: 12, fill: 'transparent', stroke: '#00ffcc', strokeWidth: 2, left: 10, top: 0, originX: 'center', originY: 'center' });
-            let pin1 = new fabric.Line([-10, -6, 25, -6], { stroke: '#00ffcc', strokeWidth: 2 });
-            let pin2 = new fabric.Line([-10, 6, 25, 6], { stroke: '#00ffcc', strokeWidth: 2 });
-            elements = [circle1, circle2, pin1, pin2];
-        }
-        else if (type === 'schakelaar') {
-            // Schakelaar symbool: Cirkel met schuine vlaglijn
-            let circle = new fabric.Circle({ radius: 10, fill: 'transparent', stroke: '#ff00ff', strokeWidth: 2, originX: 'center', originY: 'center' });
-            let line = new fabric.Line([0, 0, 18, -18], { stroke: '#ff00ff', strokeWidth: 2 });
-            let hook = new fabric.Line([18, -18, 24, -12], { stroke: '#ff00ff', strokeWidth: 2 });
-            elements = [circle, line, hook];
-        } 
-        else if (type === 'lichtpunt') {
-            // Plafond lichtpunt / Kruis in cirkel
-            let circle = new fabric.Circle({ radius: 14, fill: 'transparent', stroke: '#ffff00', strokeWidth: 2, originX: 'center', originY: 'center' });
-            let cross1 = new fabric.Line([-10, -10, 10, 10], { stroke: '#ffff00', strokeWidth: 2, originX: 'center', originY: 'center' });
-            let cross2 = new fabric.Line([-10, 10, 10, -10], { stroke: '#ffff00', strokeWidth: 2, originX: 'center', originY: 'center' });
-            elements = [circle, cross1, cross2];
-        }
-        else if (type === 'rookmelder') {
-            // Rookmelder: Vierkant met een R erin of kruis
-            let rect = new fabric.Rect({ width: 26, height: 26, fill: 'transparent', stroke: '#f7768e', strokeWidth: 2, originX: 'center', originY: 'center' });
-            let innerText = new fabric.Text('R', { fontSize: 16, fill: '#f7768e', originX: 'center', originY: 'center', fontWeight: 'bold' });
-            elements = [rect, innerText];
-        }
-        else if (type === 'lasdoos') {
-            // Lasdoos / Verdeeldoos
-            let circle = new fabric.Circle({ radius: 6, fill: '#fbdf11', stroke: '#fbdf11', strokeWidth: 2, originX: 'center', originY: 'center' });
-            elements = [circle];
-        }
-        else if (type === 'waterpunt') {
-            // Wateraansluiting: Driehoek of blauwe iconische cirkelset
-            let outerCircle = new fabric.Circle({ radius: 12, fill: 'transparent', stroke: '#00e5ff', strokeWidth: 2, originX: 'center', originY: 'center' });
-            let innerCircle = new fabric.Circle({ radius: 5, fill: '#00e5ff', originX: 'center', originY: 'center' });
-            elements = [outerCircle, innerCircle];
-        }
-        else if (type === 'radiator') {
-            // Radiator: Rechthoek met interne ribben/lijnen
-            let body = new fabric.Rect({ width: 45, height: 18, fill: 'transparent', stroke: '#a9b1d6', strokeWidth: 2, originX: 'center', originY: 'center' });
-            let l1 = new fabric.Line([-15, -9, -15, 9], { stroke: '#a9b1d6', strokeWidth: 1 });
-            let l2 = new fabric.Line([-5, -9, -5, 9], { stroke: '#a9b1d6', strokeWidth: 1 });
-            let l3 = new fabric.Line([5, -9, 5, 9], { stroke: '#a9b1d6', strokeWidth: 1 });
-            let l4 = new fabric.Line([15, -9, 15, 9], { stroke: '#a9b1d6', strokeWidth: 1 });
-            elements = [body, l1, l2, l3, l4];
-        }
-        else if (type === 'warmtepomp') {
-            // Warmtepomp / CV ketel: Vierkant met kruis of aanduiding WP
-            let box = new fabric.Rect({ width: 35, height: 35, fill: '#2f354f', stroke: '#9ece6a', strokeWidth: 2, originX: 'center', originY: 'center' });
-            let txt = new fabric.Text('WP', { fontSize: 14, fill: '#9ece6a', originX: 'center', originY: 'center', fontWeight: 'bold' });
-            elements = [box, txt];
-        }
-        else {
-            // Fallback voor nog niet geïmplementeerde symbolen (zoals deur, serverkast, etc.)
-            let box = new fabric.Rect({ width: 40, height: 40, fill: '#2f354f', stroke: '#7aa2f7', strokeWidth: 2, originX: 'center', originY: 'center' });
-            let txt = new fabric.Text(type.substring(0,3).toUpperCase(), { fontSize: 12, fill: '#7aa2f7', originX: 'center', originY: 'center', fontWeight: 'bold' });
-            elements = [box, txt];
-            
-            statusBar.innerText = `Symbool '${type}' gebruikt momenteel een tijdelijke standaardvorm.`;
-        }
-
-        // Groepeer alle getekende sub-vormen tot één verplaatsbaar CAD-symbool
-        if (elements.length > 0) {
-            let symbolGroup = new fabric.Group(elements, {
-                left: posX,
-                top: posY,
-                originX: 'center',
-                originY: 'center',
-                cornerColor: 'white',
-                cornerSize: 8,
-                transparentCorners: false,
-                cadType: 'symbol',
-                symbolType: type
-            });
-            canvas.add(symbolGroup);
-            canvas.setActiveObject(symbolGroup);
-            canvas.renderAll();
-        }
+        canvas.add(symbolGroup);
+        canvas.setActiveObject(symbolGroup);
+        canvas.renderAll();
+        statusBar.innerText = `${SYMBOL_LABELS[type] || type} geplaatst. Sleep hem op zijn plek, R = draaien.`;
     }
 
-    // Eigen stempels functionaliteit
+    // Eigen stempels: bewaard in de browser (localStorage)
     let customStamps = [];
+    function persistStamps() {
+        try { localStorage.setItem('cadCustomStamps', JSON.stringify(customStamps)); }
+        catch (e) { alert('Deze stempel is te groot om te bewaren.'); }
+    }
+    function addStampButton(stamp) {
+        const row = document.createElement('div');
+        row.className = 'stamp-row';
+        const btn = document.createElement('button');
+        btn.className = 'stamp-btn';
+        btn.textContent = '⭐ ' + stamp.name;
+        btn.onclick = () => placeCustomStamp(stamp);
+        const del = document.createElement('button');
+        del.textContent = '✕';
+        del.title = 'Stempel verwijderen';
+        del.onclick = () => {
+            if (!confirm(`Stempel "${stamp.name}" verwijderen?`)) return;
+            customStamps = customStamps.filter(s => s !== stamp);
+            row.remove();
+            persistStamps();
+        };
+        row.append(btn, del);
+        document.getElementById('customStampsContainer').appendChild(row);
+    }
+    function loadCustomStamps() {
+        try { customStamps = JSON.parse(localStorage.getItem('cadCustomStamps') || '[]'); } catch (e) { customStamps = []; }
+        customStamps.forEach(addStampButton);
+    }
     function saveCustomStamp() {
         let activeObj = canvas.getActiveObject();
         if (!activeObj) { alert("Selecteer eerst een object of groep om als stempel op te slaan."); return; }
-        let stampName = prompt("Geef de nieuwe stempel een naam:", "Eigen Stempel");
+        let stampName = prompt("Geef de nieuwe stempel een naam:", "Eigen stempel");
         if (!stampName) return;
-        
-        activeObj.clone(function(cloned) {
-            cloned.set({ left: 0, top: 0, cadType: 'symbol', symbolType: stampName });
-            customStamps.push(cloned);
-            let idx = customStamps.length - 1;
-            let btn = document.createElement('button');
-            btn.className = 'stamp-btn';
-            btn.innerHTML = `⭐ ${stampName}`;
-            btn.onclick = () => placeCustomStamp(idx);
-            document.getElementById('customStampsContainer').appendChild(btn);
+        const obj = activeObj.toObject(EXTRA_PROPS);
+        if (obj.type === 'activeSelection') obj.type = 'group';
+        const stamp = { name: stampName, obj };
+        customStamps.push(stamp);
+        addStampButton(stamp);
+        persistStamps();
+    }
+    function placeCustomStamp(stamp) {
+        switchTool('select');
+        fabric.util.enlivenObjects([stamp.obj], function(objs) {
+            const o = objs[0];
+            const pos = viewCenter();
+            o.set({ left: pos.x, top: pos.y, originX: 'center', originY: 'center', evented: true, selectable: true, cadType: 'symbol', symbolType: stamp.name });
+            canvas.add(o); canvas.setActiveObject(o); canvas.requestRenderAll();
         });
     }
-    function placeCustomStamp(idx) {
-        switchTool('select');
-        let stamp = customStamps[idx];
-        stamp.clone(function(cloned) {
-            let center = canvas.getCenter(); let zoom = canvas.getZoom(); let vpt = canvas.viewportTransform;
-            cloned.set({ left: (center.left - vpt[4]) / zoom, top: (center.top - vpt[5]) / zoom, originX: 'center', originY: 'center', evented: true, selectable: true });
-            canvas.add(cloned); canvas.setActiveObject(cloned); canvas.requestRenderAll(); saveState();
+
+    // Eindpunten van lijnen/muren om aan vast te klikken
+    function lineEndpoints(l) {
+        const p = l.calcLinePoints();
+        const mtx = l.calcTransformMatrix();
+        return [fabric.util.transformPoint(new fabric.Point(p.x1, p.y1), mtx), fabric.util.transformPoint(new fabric.Point(p.x2, p.y2), mtx)];
+    }
+    function snapToEndpoints(x, y, exclude) {
+        let best = null, bd = 12 / canvas.getZoom();
+        canvas.getObjects().forEach(o => {
+            if (o === exclude || o.type !== 'line' || o.excludeFromExport || o.visible === false) return;
+            if (o.cadType !== 'wall' && o.cadType !== 'pipe') return;
+            lineEndpoints(o).forEach(pt => {
+                const d = Math.hypot(pt.x - x, pt.y - y);
+                if (d < bd) { bd = d; best = pt; }
+            });
         });
+        return best ? { x: best.x, y: best.y } : { x, y };
     }
 
     // Vrije Tekst tool handler
@@ -1461,52 +1868,234 @@
     });
 
 
-    // 4. Afbeeldingen / Funda Bouwtekeningen Inladen lokaal
-    const fileLoader = document.getElementById('fileLoader');
-    fileLoader.addEventListener('change', function(e) {
-        let file = e.target.files[0];
+    // 4. Plattegronden (Funda) en projecten inladen
+    function handleFile(file) {
         if (!file) return;
-
-        let reader = new FileReader();
-        
-        if (file.name.endsWith('.json')) {
-            reader.onload = function(f) {
-                isUndoing = true;
-                canvas.loadFromJSON(f.target.result, function() {
-                    isUndoing = false;
-                    gridLines = [];
-                    if (gridEnabled) updateVisualGrid();
-                    switchTool(currentTool);
-                    canvas.renderAll();
-                    saveState();
-                });
+        const reader = new FileReader();
+        if (file.name.toLowerCase().endsWith('.json')) {
+            reader.onload = f => {
+                try {
+                    const o = JSON.parse(f.target.result);
+                    if (!o.backgroundImage) { bgImage = null; canvas.backgroundImage = null; persistBg(); }
+                    loadState(o, () => { saveState(); zoomToDrawing(); });
+                } catch (e) { alert('Dit projectbestand kon niet worden gelezen.'); }
             };
             reader.readAsText(file);
-            return;
+        } else if (file.type.startsWith('image/')) {
+            reader.onload = f => setBackgroundFromDataURL(f.target.result);
+            reader.readAsDataURL(file);
+        } else if (file.type === 'application/pdf') {
+            alert('PDF wordt niet ondersteund. Maak een schermafbeelding van de plattegrond en plak die hier (Ctrl+V).');
+        } else {
+            alert('Kies een afbeelding (PNG/JPG) of een projectbestand (.json).');
         }
-        
-        reader.onload = function(f) {
-            let data = f.target.result;
-            fabric.Image.fromURL(data, function(img) {
-                // Optimaliseer canvas grootte naar de blauwdruk resolutie
-                canvas.setWidth(img.width > window.innerWidth ? img.width : window.innerWidth - 600);
-                canvas.setHeight(img.height > window.innerHeight ? img.height : window.innerHeight - 100);
-                
-                // Stel afbeelding in als niet-selecteerbare achtergrondlaag
-                canvas.setBackgroundImage(img, canvas.renderAll.bind(canvas), {
-                    scaleX: 1,
-                    scaleY: 1
-                });
-                
-                // Reset zoom
-                canvas.setZoom(1);
-                canvas.viewportTransform = [1, 0, 0, 1, 0, 0];
-                updateStatus();
-                saveState(); // Bewaar de ingeladen achtergrond meteen
-            });
-        };
-        reader.readAsDataURL(file);
+    }
+
+    function setBackgroundFromDataURL(dataURL) {
+        fabric.Image.fromURL(dataURL, function(img) {
+            if (!img || !img.width) { alert('Kon de afbeelding niet laden.'); return; }
+            img.set({ left: 0, top: 0, originX: 'left', originY: 'top', scaleX: 1, scaleY: 1, opacity: 0.5 });
+            bgImage = img;
+            canvas.setBackgroundImage(img, canvas.renderAll.bind(canvas));
+            document.getElementById('bgOpacity').value = 50;
+            document.getElementById('bgOpVal').innerText = 50;
+            document.getElementById('bgLayerCheck').checked = true;
+            zoomToRect(0, 0, img.width, img.height);
+            persistBg();
+            statusBar.innerText = 'Plattegrond geladen. Stap 2: stel de schaal in met een bekende maat.';
+        });
+    }
+
+    function removeBackground() {
+        if (!bgImage) return;
+        if (!confirm('Achtergrond (plattegrond) verwijderen? Je eigen tekening blijft staan.')) return;
+        bgImage = null;
+        canvas.backgroundImage = null;
+        canvas.renderAll();
+        persistBg();
+    }
+
+    function zoomToRect(x, y, w, h) {
+        const pad = 30;
+        const z = Math.max(0.05, Math.min(20, Math.min((canvas.width - pad * 2) / w, (canvas.height - pad * 2) / h)));
+        canvas.setViewportTransform([z, 0, 0, z, (canvas.width - w * z) / 2 - x * z, (canvas.height - h * z) / 2 - y * z]);
+        updateStatus();
+    }
+
+    function getDrawingBounds() {
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        const add = r => { minX = Math.min(minX, r.left); minY = Math.min(minY, r.top); maxX = Math.max(maxX, r.left + r.width); maxY = Math.max(maxY, r.top + r.height); };
+        canvas.getObjects().forEach(o => { if (!o.excludeFromExport && o.visible !== false) add(o.getBoundingRect(true, true)); });
+        if (bgImage && bgImage.visible !== false) add(bgImage.getBoundingRect(true, true));
+        if (!isFinite(minX)) return null;
+        const pad = 20;
+        return { x: minX - pad, y: minY - pad, w: maxX - minX + pad * 2, h: maxY - minY + pad * 2 };
+    }
+
+    function zoomToDrawing() {
+        const b = getDrawingBounds();
+        if (b) zoomToRect(b.x, b.y, b.w, b.h); else resetView();
+    }
+
+    function fitCanvasToViewport() {
+        const vp = document.getElementById('viewport');
+        canvas.setDimensions({ width: vp.clientWidth, height: vp.clientHeight });
+    }
+    window.addEventListener('resize', fitCanvasToViewport);
+
+    document.getElementById('fileLoader').addEventListener('change', function(e) {
+        handleFile(e.target.files[0]);
+        e.target.value = ''; // zelfde bestand opnieuw kunnen kiezen
     });
+
+    // Slepen en loslaten op het tekenvlak
+    const viewportEl = document.getElementById('viewport');
+    viewportEl.addEventListener('dragover', e => { e.preventDefault(); viewportEl.classList.add('drag-over'); });
+    viewportEl.addEventListener('dragleave', e => { if (!viewportEl.contains(e.relatedTarget)) viewportEl.classList.remove('drag-over'); });
+    viewportEl.addEventListener('drop', e => {
+        e.preventDefault();
+        viewportEl.classList.remove('drag-over');
+        if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+    });
+
+    // Plakken: afbeelding wordt de achtergrond, anders objecten plakken
+    window.addEventListener('paste', e => {
+        if (isTyping()) return;
+        const items = (e.clipboardData && e.clipboardData.items) || [];
+        for (const it of items) {
+            if (it.type.startsWith('image/')) {
+                e.preventDefault();
+                handleFile(it.getAsFile());
+                return;
+            }
+        }
+        pasteSelected();
+    });
+
+    // ---------- Muren herkennen uit de plattegrond ----------
+    // Binaire filter (min/max) over één richting met een schuivend venster
+    function morph1D(src, W, H, size, horiz, erode) {
+        const out = new Uint8Array(W * H);
+        const a = Math.floor((size - 1) / 2), b = size - 1 - a;
+        const L = horiz ? W : H, N = horiz ? H : W;
+        const pre = new Int32Array(L + 1);
+        for (let n = 0; n < N; n++) {
+            for (let i = 0; i < L; i++) pre[i + 1] = pre[i] + src[horiz ? n * W + i : i * W + n];
+            for (let i = 0; i < L; i++) {
+                const lo = erode ? i - a : i - b, hi = erode ? i + b : i + a;
+                const clo = Math.max(0, lo), chi = Math.min(L - 1, hi);
+                const sum = pre[chi + 1] - pre[clo];
+                out[horiz ? n * W + i : i * W + n] = erode ? (sum === size && clo === lo && chi === hi ? 1 : 0) : (sum > 0 ? 1 : 0);
+            }
+        }
+        return out;
+    }
+    const morph = (m, W, H, size, erode) => size <= 1 ? m : morph1D(morph1D(m, W, H, size, true, erode), W, H, size, false, erode);
+
+    // Zoek lange, rechte stroken (muren) in één richting
+    function findStrips(mask, W, H, horiz, minLen, minT, maxT) {
+        const L = horiz ? W : H, N = horiz ? H : W, tol = 3;
+        let active = [];
+        const done = [];
+        for (let n = 0; n <= N; n++) {
+            const runs = [];
+            if (n < N) {
+                let start = -1;
+                for (let i = 0; i <= L; i++) {
+                    const v = i < L ? mask[horiz ? n * W + i : i * W + n] : 0;
+                    if (v && start < 0) start = i;
+                    else if (!v && start >= 0) { if (i - start >= minLen) runs.push([start, i - 1]); start = -1; }
+                }
+            }
+            const next = [];
+            for (const r of runs) {
+                const k = active.findIndex(a => Math.abs(a.ls - r[0]) <= tol && Math.abs(a.le - r[1]) <= tol);
+                if (k >= 0) {
+                    const a = active.splice(k, 1)[0];
+                    a.ls = r[0]; a.le = r[1]; a.sumS += r[0]; a.sumE += r[1]; a.cnt++;
+                    next.push(a);
+                } else {
+                    next.push({ ls: r[0], le: r[1], sumS: r[0], sumE: r[1], cnt: 1, n1: n });
+                }
+            }
+            done.push(...active);
+            active = next;
+        }
+        return done
+            .map(a => ({ s: a.sumS / a.cnt, e: a.sumE / a.cnt + 1, n1: a.n1, t: a.cnt }))
+            .filter(a => a.t >= minT && a.t <= maxT && (a.e - a.s) >= Math.max(minLen, a.t * 2.5));
+    }
+
+    function detectWalls() {
+        if (!bgImage) { alert('Laad eerst een plattegrond (stap 1).'); return; }
+        statusBar.innerText = 'Muren zoeken...';
+        setTimeout(() => {
+            const el = bgImage.getElement();
+            const iw = bgImage.width, ih = bgImage.height;
+            const f = Math.min(1, 2500 / Math.max(iw, ih)); // grote afbeeldingen verkleinen voor snelheid
+            const W = Math.round(iw * f), H = Math.round(ih * f);
+            const c = document.createElement('canvas');
+            c.width = W; c.height = H;
+            const ctx = c.getContext('2d', { willReadFrequently: true });
+            ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
+            ctx.drawImage(el, 0, 0, W, H);
+            const d = ctx.getImageData(0, 0, W, H).data;
+
+            const thr = +document.getElementById('wallThreshold').value;
+            const minT = Math.max(2, Math.round(+document.getElementById('wallMinThick').value * f));
+            const merge = Math.round(+document.getElementById('wallMerge').value * f);
+
+            let mask = new Uint8Array(W * H);
+            for (let i = 0; i < W * H; i++) {
+                const lum = 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2];
+                mask[i] = lum < thr ? 1 : 0;
+            }
+            const orig = mask;
+            // Dubbele lijnen (binnenmuren) samenvoegen: sluiten = uitzetten, dan krimpen
+            if (merge > 0) mask = morph(morph(mask, W, H, merge + 1, false), W, H, merge + 1, true);
+            // Dunne dingen (tekst, maatlijnen, arcering) weghalen: openen = krimpen, dan uitzetten
+            const k = minT % 2 ? minT : minT + 1;
+            mask = morph(morph(mask, W, H, k, true), W, H, k, false);
+
+            const minLen = Math.max(12, Math.round(Math.max(W, H) / 60));
+            const maxT = Math.max(minT * 10, Math.round(Math.max(W, H) / 25));
+            // Echte muren hebben een doorlopende rand; tekst en arcering niet
+            const solidEdge = (a, horiz) => {
+                const len = Math.round(a.e - a.s);
+                for (let n = Math.max(0, a.n1 - 1); n <= Math.min((horiz ? H : W) - 1, a.n1 + a.t); n++) {
+                    let dark = 0;
+                    for (let i = Math.round(a.s); i < Math.round(a.e); i++) dark += orig[horiz ? n * W + i : i * W + n];
+                    if (dark >= len * 0.85) return true;
+                }
+                return false;
+            };
+            const hs = findStrips(mask, W, H, true, minLen, minT, maxT).filter(a => solidEdge(a, true));
+            const vs = findStrips(mask, W, H, false, minLen, minT, maxT).filter(a => solidEdge(a, false));
+
+            const tx = v => bgImage.left + v / f * bgImage.scaleX;
+            const ty = v => bgImage.top + v / f * bgImage.scaleY;
+            const thick = t => t / f * bgImage.scaleX;
+            const walls = [];
+            const mk = (x1, y1, x2, y2, t) => new fabric.Line([x1, y1, x2, y2], {
+                stroke: '#3a3a3a', strokeWidth: t, strokeLineCap: 'butt', originX: 'center', originY: 'center',
+                cadType: 'wall', symbolType: 'wall', selectable: currentTool === 'select', evented: currentTool === 'select'
+            });
+            hs.forEach(a => { const y = ty(a.n1 + a.t / 2); walls.push(mk(tx(a.s), y, tx(a.e), y, thick(a.t))); });
+            vs.forEach(a => { const x = tx(a.n1 + a.t / 2); walls.push(mk(x, ty(a.s), x, ty(a.e), thick(a.t))); });
+
+            if (!walls.length) {
+                statusBar.innerText = 'Geen muren gevonden. Probeer andere instellingen bij "Instellingen herkenning".';
+                return;
+            }
+            isUndoing = true;
+            walls.forEach(w => canvas.add(w));
+            isUndoing = false;
+            if (bgImage.opacity > 0.35) { bgImage.opacity = 0.3; document.getElementById('bgOpacity').value = 30; document.getElementById('bgOpVal').innerText = 30; persistBg(); }
+            canvas.requestRenderAll();
+            saveState();
+            statusBar.innerText = `${walls.length} muurdelen gevonden. Controleer ze, verwijder wat niet klopt (Delete) en vul aan met 🧱 Muur. Ctrl+Z = ongedaan maken.`;
+        }, 30);
+    }
 
 
     // 5. Object Beheer Acties (Wissen, Lagenvolgorde)
@@ -1556,8 +2145,8 @@
     }
 
     function toggleLayer(type, isVisible) {
-        if (type === 'bg' && canvas.backgroundImage) {
-            canvas.backgroundImage.visible = isVisible;
+        if (type === 'bg') {
+            if (bgImage) { bgImage.visible = isVisible; persistBg(); }
         } else {
             canvas.getObjects().forEach(obj => {
                 if (obj.cadType === type) {
@@ -1588,118 +2177,156 @@
         document.getElementById('helpModal').style.display = 'flex';
     });
 
-    document.getElementById('saveProjectBtn').addEventListener('click', () => {
-        const json = JSON.stringify(canvas.toJSON(['cadType','symbolType'])); 
-        const blob = new Blob([json], {type: "application/json"});
-        const url = URL.createObjectURL(blob);
+    function download(url, name) {
         const link = document.createElement('a');
         link.href = url;
-        link.download = 'cad_project.json';
+        link.download = name;
         link.click();
+    }
+
+    document.getElementById('saveProjectBtn').addEventListener('click', () => {
+        const blob = new Blob([serialize(true)], { type: "application/json" });
+        download(URL.createObjectURL(blob), 'cad_project.json');
     });
 
-    document.getElementById('exportPdfBtn').addEventListener('click', () => {
+    // Render de hele tekening (niet alleen wat in beeld is), zonder raster en selectie
+    function renderFullDrawing(fn) {
+        const b = getDrawingBounds();
         canvas.discardActiveObject();
-        canvas.renderAll();
-        let dataURL = canvas.toDataURL({ format: 'jpeg', quality: 1.0 });
+        if (!b) { canvas.renderAll(); return fn(null); }
+        const oldV = canvas.viewportTransform.slice(), oldW = canvas.width, oldH = canvas.height;
+        gridLines.forEach(l => l.visible = false);
+        canvas.setDimensions({ width: Math.ceil(b.w), height: Math.ceil(b.h) });
+        canvas.setViewportTransform([1, 0, 0, 1, -b.x, -b.y]);
+        try {
+            return fn(b);
+        } finally {
+            gridLines.forEach(l => l.visible = true);
+            canvas.setDimensions({ width: oldW, height: oldH });
+            canvas.setViewportTransform(oldV);
+            canvas.renderAll();
+        }
+    }
+    const exportMultiplier = b => b ? Math.max(1, Math.min(3, 3000 / Math.max(b.w, b.h))) : 1;
+
+    document.getElementById('exportPdfBtn').addEventListener('click', () => {
+        const dataURL = renderFullDrawing(b => canvas.toDataURL({ format: 'jpeg', quality: 0.95, multiplier: exportMultiplier(b) }));
         const { jsPDF } = window.jspdf;
-        const doc = new jsPDF({ orientation: 'landscape' });
-        const imgProps = doc.getImageProperties(dataURL);
-        const pdfWidth = doc.internal.pageSize.getWidth();
-        const pdfHeight = (imgProps.height * pdfWidth) / imgProps.width;
-        doc.addImage(dataURL, 'JPEG', 0, 0, pdfWidth, pdfHeight);
+        const tmp = new jsPDF();
+        const props = tmp.getImageProperties(dataURL);
+        const doc = new jsPDF({ orientation: props.width >= props.height ? 'landscape' : 'portrait' });
+        const pw = doc.internal.pageSize.getWidth(), ph = doc.internal.pageSize.getHeight(), margin = 10;
+        const r = Math.min((pw - margin * 2) / props.width, (ph - margin * 2) / props.height);
+        const w = props.width * r, h = props.height * r;
+        doc.addImage(dataURL, 'JPEG', (pw - w) / 2, (ph - h) / 2, w, h);
         doc.save('technisch_ontwerp.pdf');
     });
 
     document.getElementById('exportSvgBtn').addEventListener('click', () => {
-        canvas.discardActiveObject();
-        canvas.renderAll();
-        let svg = canvas.toSVG();
-        const blob = new Blob([svg], {type: "image/svg+xml"});
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = 'technisch_ontwerp.svg';
-        link.click();
+        const svg = renderFullDrawing(b => b ? canvas.toSVG({ viewBox: { x: b.x, y: b.y, width: b.w, height: b.h }, width: b.w, height: b.h }) : canvas.toSVG());
+        download(URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" })), 'technisch_ontwerp.svg');
+    });
+
+    document.getElementById('exportImage').addEventListener('click', () => {
+        const dataURL = renderFullDrawing(b => canvas.toDataURL({ format: 'png', multiplier: exportMultiplier(b) }));
+        download(dataURL, 'technisch_installatie_ontwerp.png');
     });
 
     function generateLegend() {
         let items = {};
         canvas.getObjects().forEach(obj => {
-            if (obj.cadType === 'symbol' || obj.cadType === 'pipe') {
-                let color = obj.fill || obj.stroke;
-                if (obj.type === 'path' || obj.type === 'line') color = obj.stroke;
+            if (obj.symbolType && SYMBOL_LABELS[obj.symbolType] && (obj.cadType === 'symbol' || obj.cadType === 'pipe' || obj.cadType === 'wall')) {
+                let color = obj.stroke;
                 if (obj.type === 'group') { let sub = obj.getObjects()[0]; color = sub.stroke || sub.fill; }
-                let typeName = obj.cadType === 'symbol' ? 'Symbool' : 'Leiding';
-                items[typeName + '_' + color] = { color: color, name: typeName };
+                items[obj.symbolType] = { color: color || '#333', name: SYMBOL_LABELS[obj.symbolType] };
             }
         });
+        if (!Object.keys(items).length) { alert('Er staan nog geen symbolen, muren of leidingen op de tekening.'); return; }
         let legendElements = [];
-        legendElements.push(new fabric.Rect({ width: 200, height: Object.keys(items).length * 30 + 40, fill: 'rgba(36, 40, 59, 0.9)', stroke: '#414868', rx: 5, ry: 5 }));
-        legendElements.push(new fabric.Text('Legenda', { left: 10, top: 10, fontSize: 16, fill: '#c0caf5', fontWeight: 'bold' }));
+        legendElements.push(new fabric.Rect({ width: 240, height: Object.keys(items).length * 26 + 44, fill: '#ffffff', stroke: '#333', strokeWidth: 1 }));
+        legendElements.push(new fabric.Text('Legenda', { left: 10, top: 10, fontSize: 16, fill: '#111', fontWeight: 'bold' }));
         let y = 40;
         for (let key in items) {
-            legendElements.push(new fabric.Circle({ radius: 8, fill: items[key].color, left: 10, top: y }));
-            legendElements.push(new fabric.Text(items[key].name, { left: 35, top: y, fontSize: 14, fill: '#c0caf5' }));
-            y += 30;
+            legendElements.push(new fabric.Rect({ width: 22, height: 10, fill: items[key].color, left: 10, top: y + 4 }));
+            legendElements.push(new fabric.Text(items[key].name, { left: 42, top: y, fontSize: 14, fill: '#111' }));
+            y += 26;
         }
-        canvas.add(new fabric.Group(legendElements, { left: 50, top: 50, cadType: 'text' }));
-        saveState();
-    }
-    
-    function generateBOM() {
-        let counts = {};
-        canvas.getObjects().forEach(obj => {
-            if (obj.cadType === 'symbol' && obj.symbolType) {
-                counts[obj.symbolType] = (counts[obj.symbolType] || 0) + 1;
-            }
-        });
-        
-        let bomText = "Materiaallijst (Stuks):\n\n";
-        if (Object.keys(counts).length === 0) {
-            bomText += "Er zijn nog geen geregistreerde symbolen op de tekening geplaatst.";
-        } else {
-            for (const [type, count] of Object.entries(counts)) {
-                bomText += `- ${type.toUpperCase()}: ${count}x\n`;
-            }
-        }
-        alert(bomText);
-    }
-    
-    function exportBOMCSV() {
-        let counts = {};
-        canvas.getObjects().forEach(obj => {
-            if (obj.cadType === 'symbol' && obj.symbolType) {
-                counts[obj.symbolType] = (counts[obj.symbolType] || 0) + 1;
-            }
-        });
-        let csv = "Onderdeel,Aantal\n";
-        for (const [type, count] of Object.entries(counts)) {
-            csv += `"${type.toUpperCase()}",${count}\n`;
-        }
-        const blob = new Blob([csv], {type: "text/csv;charset=utf-8;"});
-        const link = document.createElement('a');
-        link.href = URL.createObjectURL(blob);
-        link.download = 'materiaallijst.csv';
-        link.click();
+        const pos = viewCenter();
+        const g = new fabric.Group(legendElements, { left: pos.x, top: pos.y, originX: 'center', originY: 'center', cadType: 'text' });
+        canvas.add(g);
+        canvas.setActiveObject(g);
     }
 
-    // 6. Exporteren van het samengestelde CAD-ontwerp
-    document.getElementById('exportImage').addEventListener('click', () => {
-        // Deselecteer actieve objecten voor een schone export
-        canvas.discardActiveObject();
-        canvas.renderAll();
-        
-        let dataURL = canvas.toDataURL({
-            format: 'png',
-            quality: 1.0
+    // Materiaallijst: symbolen in stuks, muren en leidingen in meters, ruimtes in m²
+    function computeBOM() {
+        const counts = {}, lengths = {}, rooms = [];
+        const scale = getScale();
+        canvas.getObjects().forEach(obj => {
+            if (obj.cadType === 'symbol' && obj.symbolType) {
+                const name = SYMBOL_LABELS[obj.symbolType] || obj.symbolType;
+                counts[name] = (counts[name] || 0) + 1;
+            } else if (obj.type === 'line' && obj.symbolType && (obj.cadType === 'wall' || obj.cadType === 'pipe')) {
+                const name = SYMBOL_LABELS[obj.symbolType] || obj.symbolType;
+                const len = Math.hypot((obj.x2 - obj.x1) * obj.scaleX, (obj.y2 - obj.y1) * obj.scaleY) / scale;
+                lengths[name] = (lengths[name] || 0) + len;
+            } else if (obj.symbolType === 'ruimte' && obj.roomName) {
+                const [name, m2] = obj.roomName.split('|');
+                rooms.push([name || 'Ruimte', parseFloat(m2)]);
+            }
         });
-        
-        let dlLink = document.createElement('a');
-        dlLink.download = 'technisch_installatie_ontwerp.png';
-        dlLink.href = dataURL;
-        dlLink.click();
-    });
+        const rows = [];
+        Object.entries(counts).forEach(([n, c]) => rows.push([n, c, 'stuks']));
+        Object.entries(lengths).forEach(([n, l]) => rows.push([n, l.toFixed(2), 'm']));
+        rooms.forEach(([n, a]) => rows.push([n, a.toFixed(2), 'm²']));
+        return rows;
+    }
+
+    function generateBOM() {
+        const rows = computeBOM();
+        if (!rows.length) { alert("Er staat nog niets op de tekening om te tellen."); return; }
+        alert("Materiaallijst:\n\n" + rows.map(r => `- ${r[0]}: ${String(r[1]).replace('.', ',')} ${r[2]}`).join('\n'));
+    }
+
+    function exportBOMCSV() {
+        const rows = computeBOM();
+        let csv = "Onderdeel;Aantal;Eenheid\n" + rows.map(r => `"${r[0]}";${String(r[1]).replace('.', ',')};${r[2]}`).join('\n');
+        download(URL.createObjectURL(new Blob(['﻿' + csv], { type: "text/csv;charset=utf-8;" })), 'materiaallijst.csv');
+    }
+
+    // ---------- Opstarten: opgeslagen tekening en achtergrond terugzetten ----------
+    async function init() {
+        fitCanvasToViewport();
+        let state = null, bg = null;
+        try { state = await idb.get('state'); bg = await idb.get('bg'); } catch (e) { console.warn('IndexedDB niet beschikbaar', e); }
+        if (!state) state = localStorage.getItem('cadDrawingState'); // oude opslag (migratie)
+        if (bg && bg.src) {
+            await new Promise(res => fabric.Image.fromURL(bg.src, img => {
+                if (img && img.width) {
+                    img.set({ left: bg.left || 0, top: bg.top || 0, scaleX: bg.scaleX || 1, scaleY: bg.scaleY || 1, opacity: bg.opacity ?? 1, visible: bg.visible !== false, originX: 'left', originY: 'top' });
+                    bgImage = img;
+                    canvas.backgroundImage = img;
+                    document.getElementById('bgOpacity').value = Math.round(img.opacity * 100);
+                    document.getElementById('bgOpVal').innerText = Math.round(img.opacity * 100);
+                    document.getElementById('bgLayerCheck').checked = img.visible;
+                }
+                res();
+            }));
+        }
+        if (state) {
+            try { await new Promise(res => loadState(state, res)); }
+            catch (e) { console.error('Kon opgeslagen tekening niet laden', e); }
+        }
+        historyStack = [serialize(false)];
+        if (localStorage.getItem('cadDrawingState')) {
+            idb.set('state', historyStack[0]).then(() => localStorage.removeItem('cadDrawingState')).catch(() => {});
+        }
+        setupAutoSave();
+        loadCustomStamps();
+        if (canvas.getObjects().length || bgImage) zoomToDrawing();
+        canvas.renderAll();
+        updateStatus();
+    }
+    init();
 </script>
 
 </body>
