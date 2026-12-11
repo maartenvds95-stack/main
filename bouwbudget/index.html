@@ -1,0 +1,571 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bouwbudget planner</title>
+<style>
+    :root {
+        --bg: #1a1b26; --side: #24283b; --panel: #2f354f; --btn: #363d59; --stamp: #24283b;
+        --accent: #7aa2f7; --text: #a9b1d6; --light: #c0caf5; --border: #414868;
+        --danger: #f7768e; --success: #9ece6a; --warn: #e0af68;
+    }
+    :root.light-mode {
+        --bg: #f0f2f5; --side: #ffffff; --panel: #ffffff; --btn: #ffffff; --stamp: #f7f8fa;
+        --accent: #3d6fe0; --text: #444; --light: #111; --border: #d4d7de;
+    }
+    * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); }
+    header { background: var(--side); border-bottom: 1px solid var(--border); padding: 10px 20px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; position: sticky; top: 0; z-index: 20; }
+    header h1 { margin: 0; font-size: 1.2rem; color: var(--light); font-weight: 600; }
+    .nav { display: flex; gap: 4px; background: var(--bg); padding: 3px; border-radius: 8px; border: 1px solid var(--border); }
+    .nav a { color: var(--text); text-decoration: none; padding: 6px 12px; border-radius: 6px; font-size: 0.85rem; }
+    .nav a:hover { background: var(--btn); color: var(--light); }
+    .nav a.on { background: var(--accent); color: #1a1b26; font-weight: bold; }
+    .actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    button, .btn { background: var(--btn); color: var(--light); border: 1px solid var(--border); padding: 7px 12px; border-radius: 5px; cursor: pointer; font-size: 0.85rem; transition: background .15s; }
+    button:hover { background: var(--accent); color: #1a1b26; }
+    button.primary { background: var(--accent); color: #1a1b26; font-weight: bold; border-color: var(--accent); }
+    button.ghost { background: transparent; border-color: transparent; padding: 4px 7px; }
+    button.ghost:hover { background: var(--danger); color: #1a1b26; }
+    select, input { background: var(--bg); color: var(--light); border: 1px solid var(--border); border-radius: 4px; padding: 5px 7px; font-size: 0.85rem; }
+    input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+    main { max-width: 1400px; margin: 0 auto; padding: 18px 20px 60px; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 16px; }
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; }
+    .card .lbl { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 1px; opacity: 0.8; }
+    .card .val { font-size: 1.35rem; color: var(--light); font-weight: 700; margin-top: 4px; }
+    .card .sub { font-size: 0.75rem; opacity: 0.75; margin-top: 2px; }
+    .card input { width: 100%; font-size: 1.2rem; font-weight: 700; margin-top: 4px; }
+    .card.good .val { color: var(--success); } .card.bad .val { color: var(--danger); }
+    .bar { height: 10px; background: var(--bg); border-radius: 5px; overflow: hidden; border: 1px solid var(--border); margin-top: 8px; display: flex; }
+    .bar > span { display: block; height: 100%; }
+    .layout { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 16px; align-items: start; }
+    @media (max-width: 1100px) { .layout { grid-template-columns: 1fr; } }
+    .toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+    .toolbar .spacer { flex: 1; }
+    .post { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; margin-bottom: 12px; overflow: hidden; }
+    .post-head { display: flex; align-items: center; gap: 10px; padding: 10px 12px; cursor: pointer; user-select: none; }
+    .post-head .swatch { width: 6px; align-self: stretch; border-radius: 3px; }
+    .post-head .name { flex: 1; font-weight: 700; color: var(--light); }
+    .post-head .name input { font-weight: 700; width: 100%; max-width: 320px; }
+    .post-head .tot { font-weight: 700; color: var(--light); min-width: 110px; text-align: right; }
+    .post-head .paid { font-size: 0.75rem; opacity: 0.8; min-width: 120px; text-align: right; }
+    .post-head .chev { transition: transform .15s; opacity: 0.7; }
+    .post.closed .chev { transform: rotate(-90deg); }
+    .post.closed .post-body { display: none; }
+    .post-body { padding: 0 12px 12px; overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+    th { text-align: left; font-size: 0.7rem; text-transform: uppercase; letter-spacing: .5px; opacity: .75; padding: 6px 4px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+    td { padding: 3px 4px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+    td input, td select { width: 100%; }
+    td.num, th.num { text-align: right; white-space: nowrap; }
+    td input.num { text-align: right; }
+    .st { font-weight: 600; }
+    .st-raming { color: var(--text); } .st-offerte { color: var(--warn); } .st-opdracht { color: var(--accent); } .st-betaald { color: var(--success); }
+    tr.from-drawing td:first-child { border-left: 3px solid var(--accent); }
+    .post-foot { display: flex; gap: 8px; margin-top: 8px; align-items: center; }
+    .post-foot .spacer { flex: 1; }
+    .side .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; margin-bottom: 12px; }
+    .side h3 { margin: 0 0 10px; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px; color: var(--light); }
+    .chart-row { margin-bottom: 8px; font-size: 0.78rem; }
+    .chart-row .top { display: flex; justify-content: space-between; gap: 6px; }
+    .chart-row .top span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .legend { display: flex; gap: 10px; flex-wrap: wrap; font-size: 0.72rem; margin-top: 6px; }
+    .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+    .hint { font-size: 0.78rem; line-height: 1.45; opacity: .85; margin: 0 0 8px; }
+    .empty { text-align: center; padding: 40px 20px; background: var(--panel); border: 1px dashed var(--border); border-radius: 8px; }
+    .empty h2 { color: var(--light); margin-top: 0; }
+    .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--side); border: 1px solid var(--accent); color: var(--light); padding: 10px 18px; border-radius: 20px; font-size: 0.85rem; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 50; }
+    .toast.show { opacity: 1; }
+    .modal { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: none; align-items: center; justify-content: center; z-index: 40; }
+    .modal.show { display: flex; }
+    .modal-box { background: var(--side); border: 1px solid var(--border); border-radius: 10px; padding: 18px 20px; width: min(480px, 92vw); }
+    .modal-box h2 { margin-top: 0; color: var(--light); font-size: 1.1rem; }
+    .tpl { display: flex; flex-direction: column; gap: 8px; }
+    .tpl button { text-align: left; }
+    .tpl small { display: block; opacity: .75; font-weight: normal; }
+    @media print {
+        header .actions, header .nav, .toolbar, .post-foot, .side .no-print, button.ghost, .toast { display: none !important; }
+        body { background: #fff; color: #000; }
+        header { position: static; background: #fff; border: none; }
+        header h1, .card .val, .post-head .name, .post-head .tot { color: #000; }
+        .card, .post, .side .panel { background: #fff; border-color: #bbb; break-inside: avoid; }
+        input, select { border: none; background: transparent; color: #000; padding: 0; }
+        .post.closed .post-body { display: block; }
+        .layout { grid-template-columns: 1fr; }
+    }
+</style>
+</head>
+<body>
+<header>
+    <h1>💶 Bouwbudget planner</h1>
+    <nav class="nav">
+        <a href="../tekenen/">📐 Tekenen</a>
+        <a href="../bouwbudget/" class="on">💶 Budget</a>
+        <a href="../bouwplanner/">📅 Planning</a>
+    </nav>
+    <div class="actions">
+        <input type="file" id="fileIn" accept=".json" style="display:none">
+        <button onclick="document.getElementById('fileIn').click()" title="Begroting (.json) openen">📂 Openen</button>
+        <button onclick="saveFile()" title="Begroting bewaren als .json-bestand">💾 Opslaan</button>
+        <button onclick="exportCSV()" title="Openen in Excel">📊 CSV</button>
+        <button onclick="window.print()" title="Afdrukken of opslaan als PDF">🖨️ Print / PDF</button>
+        <button onclick="document.documentElement.classList.toggle('light-mode'); localStorage.setItem('bouwTheme', document.documentElement.classList.contains('light-mode') ? 'light' : 'dark')" title="Licht / donker">🌗</button>
+    </div>
+</header>
+
+<main>
+    <div class="cards" id="cards"></div>
+
+    <div class="layout">
+        <section>
+            <div class="toolbar">
+                <input id="projName" placeholder="Naam van het project" style="font-size:1rem; font-weight:700; min-width:240px" oninput="data.project.naam = this.value; save()">
+                <span class="spacer"></span>
+                <button onclick="addPost()">➕ Post</button>
+                <button onclick="openModal('tplModal')">📋 Voorbeeldbegroting</button>
+                <button onclick="importDrawing()" title="Neem m², muren, ramen, deuren en installatiepunten over uit je tekening">📐 Uit tekening</button>
+                <button onclick="toggleAll()">↕ Alles in/uitklappen</button>
+            </div>
+            <div id="posts"></div>
+        </section>
+
+        <aside class="side">
+            <div class="panel">
+                <h3>Begroot vs betaald per post</h3>
+                <div id="chart"></div>
+                <div class="legend"><span><i style="background:var(--accent)"></i>Begroot</span><span><i style="background:var(--success)"></i>Betaald</span></div>
+            </div>
+            <div class="panel">
+                <h3>Status van de kosten</h3>
+                <div id="statusChart"></div>
+            </div>
+            <div class="panel no-print">
+                <h3>Instellingen</h3>
+                <label class="hint" style="display:block">Onvoorzien (% van de begroting)
+                    <input id="onvPct" type="number" min="0" max="50" step="1" style="width:100%; margin-top:4px" oninput="data.project.onvoorzien = parseFloat(this.value) || 0; render(true)">
+                </label>
+                <p class="hint">Prijzen vul je in <b>exclusief btw</b>. Per regel kies je 21%, 9% (bijv. arbeid bij renovatie van een woning ouder dan 2 jaar) of 0%.</p>
+                <p class="hint">Status: <span class="st st-raming">raming</span> → <span class="st st-offerte">offerte</span> → <span class="st st-opdracht">opdracht</span> → <span class="st st-betaald">betaald</span>. Bij "Betaald (€)" vul je in wat je al echt hebt betaald (incl. btw).</p>
+                <p class="hint">Prijzen in de voorbeeldbegroting en uit de tekening zijn <b>grove indicaties</b>. Vervang ze door je eigen offertes.</p>
+                <button onclick="if (confirm('Hele begroting wissen?')) { data = emptyData(); save(); render(); }" style="width:100%; color:var(--danger)">🗑️ Begroting wissen</button>
+            </div>
+        </aside>
+    </div>
+</main>
+
+<div class="modal" id="tplModal" onclick="if (event.target === this) closeModal('tplModal')">
+    <div class="modal-box">
+        <h2>Voorbeeldbegroting</h2>
+        <p class="hint">Voegt posten met veelvoorkomende onderdelen en indicatieprijzen toe. Bestaande posten blijven staan.</p>
+        <div class="tpl">
+            <button onclick="loadTemplate('verbouwing')">🏠 Complete verbouwing <small>Sloop t/m afwerking, installaties, keuken en badkamer</small></button>
+            <button onclick="loadTemplate('aanbouw')">🧱 Aanbouw (± 15 m²) <small>Fundering, ruwbouw, dak, kozijnen, afwerking, vergunning</small></button>
+            <button onclick="loadTemplate('badkamer')">🛁 Badkamer renoveren <small>Sloop, leidingwerk, tegelwerk, sanitair</small></button>
+            <button onclick="loadTemplate('keuken')">🍳 Nieuwe keuken <small>Keuken, plaatsing, aansluitingen, afwerking</small></button>
+        </div>
+        <button onclick="closeModal('tplModal')" style="margin-top:12px; width:100%">Annuleren</button>
+    </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+    // ---------- Fasen (gedeeld met de bouwplanner) ----------
+    const FASEN = [
+        ['voorbereiding', 'Voorbereiding & vergunning', '#8e9aaf'],
+        ['sloop', 'Sloopwerk', '#b0704a'],
+        ['ruwbouw', 'Ruwbouw & fundering', '#8a8a8a'],
+        ['dak', 'Dak', '#c27a3a'],
+        ['kozijnen', 'Kozijnen & glas', '#4fa3a5'],
+        ['elektra', 'Elektra', '#e0b000'],
+        ['water', 'Water & sanitair', '#00aaff'],
+        ['verwarming', 'Verwarming & ventilatie', '#ff5533'],
+        ['keuken', 'Keuken', '#a66bd6'],
+        ['badkamer', 'Badkamer', '#1abc9c'],
+        ['afwerking', 'Afwerking', '#7aa2f7'],
+        ['buiten', 'Tuin & buitenwerk', '#5aa469'],
+        ['overig', 'Advies, leges & overig', '#c0a060']
+    ];
+    const faseInfo = k => FASEN.find(f => f[0] === k) || FASEN[FASEN.length - 1];
+    const STATUSES = [['raming', 'Raming'], ['offerte', 'Offerte'], ['opdracht', 'Opdracht'], ['betaald', 'Betaald']];
+    const STATUS_COLORS = { raming: '#8e9aaf', offerte: '#e0af68', opdracht: '#7aa2f7', betaald: '#9ece6a' };
+
+    const KEY = 'bouwBudget';
+    const uid = () => Math.random().toString(36).slice(2, 10);
+    const emptyData = () => ({ project: { naam: '', budget: 0, onvoorzien: 10 }, posten: [] });
+    let data = emptyData();
+    try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.posten) data = s; } catch (e) {}
+    if (localStorage.getItem('bouwTheme') === 'light') document.documentElement.classList.add('light-mode');
+
+    const eur = new Intl.NumberFormat('nl-NL', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
+    const eur2 = new Intl.NumberFormat('nl-NL', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const num = new Intl.NumberFormat('nl-NL', { maximumFractionDigits: 2 });
+    // Getal uit invoer: accepteert 1.234,50 / 1234.5 / € 1 234
+    function parseNum(v) {
+        if (typeof v === 'number') return v;
+        let s = String(v || '').replace(/[€\s]/g, '');
+        if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
+        else if (/^-?\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, ''); // 20.000 = twintigduizend
+        const n = parseFloat(s);
+        return isFinite(n) ? n : 0;
+    }
+    const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+    function save() {
+        try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) { toast('Bewaren in de browser is mislukt'); }
+    }
+    function toast(msg) {
+        const t = document.getElementById('toast');
+        t.textContent = msg; t.classList.add('show');
+        clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 2600);
+    }
+    function openModal(id) { document.getElementById(id).classList.add('show'); }
+    function closeModal(id) { document.getElementById(id).classList.remove('show'); }
+
+    // ---------- Berekeningen ----------
+    const itemExcl = it => parseNum(it.aantal) * parseNum(it.prijs);
+    const itemIncl = it => itemExcl(it) * (1 + (parseNum(it.btw) || 0) / 100);
+    function postTotals(p) {
+        let excl = 0, incl = 0, paid = 0;
+        p.items.forEach(it => { excl += itemExcl(it); incl += itemIncl(it); paid += parseNum(it.betaald); });
+        return { excl, incl, btw: incl - excl, paid };
+    }
+    function totals() {
+        let excl = 0, incl = 0, paid = 0;
+        const byStatus = { raming: 0, offerte: 0, opdracht: 0, betaald: 0 };
+        data.posten.forEach(p => {
+            const t = postTotals(p); excl += t.excl; incl += t.incl; paid += t.paid;
+            p.items.forEach(it => byStatus[it.status || 'raming'] += itemIncl(it));
+        });
+        const onv = incl * (parseNum(data.project.onvoorzien) || 0) / 100;
+        const nodig = incl + onv, budget = parseNum(data.project.budget);
+        return { excl, incl, btw: incl - excl, paid, onv, nodig, budget, over: budget - nodig, byStatus };
+    }
+
+    // ---------- Weergave ----------
+    function renderCards() {
+        const t = totals();
+        const pctPaid = t.nodig ? Math.min(100, t.paid / t.nodig * 100) : 0;
+        const pctUse = t.budget ? Math.min(100, t.nodig / t.budget * 100) : 0;
+        const el = document.getElementById('cards');
+        const budgetFocused = document.activeElement && document.activeElement.id === 'budgetIn';
+        el.innerHTML = `
+            <div class="card"><div class="lbl">Beschikbaar budget</div>
+                <input id="budgetIn" inputmode="decimal" value="${budgetFocused ? esc(document.activeElement.value) : (t.budget ? num.format(t.budget) : '')}" placeholder="bijv. 75.000" oninput="data.project.budget = parseNum(this.value); save(); render(true)">
+                <div class="sub">Eigen geld + financiering</div></div>
+            <div class="card"><div class="lbl">Begroot (incl. btw)</div><div class="val">${eur.format(t.incl)}</div><div class="sub">excl. ${eur.format(t.excl)} · btw ${eur.format(t.btw)}</div></div>
+            <div class="card"><div class="lbl">Onvoorzien (${num.format(parseNum(data.project.onvoorzien))}%)</div><div class="val">${eur.format(t.onv)}</div><div class="sub">Buffer voor tegenvallers</div></div>
+            <div class="card"><div class="lbl">Totaal nodig</div><div class="val">${eur.format(t.nodig)}</div>
+                <div class="bar" title="Deel van je budget"><span style="width:${pctUse}%; background:${t.over < 0 ? 'var(--danger)' : 'var(--accent)'}"></span></div>
+                <div class="sub">${t.budget ? Math.round(t.nodig / t.budget * 100) + '% van je budget' : 'Vul je budget in'}</div></div>
+            <div class="card ${t.budget ? (t.over >= 0 ? 'good' : 'bad') : ''}"><div class="lbl">${t.over >= 0 ? 'Ruimte over' : 'Tekort'}</div><div class="val">${t.budget ? eur.format(Math.abs(t.over)) : '–'}</div><div class="sub">${t.budget ? (t.over >= 0 ? 'Binnen budget 👍' : 'Je komt geld tekort') : 'Nog geen budget ingevuld'}</div></div>
+            <div class="card"><div class="lbl">Al betaald</div><div class="val">${eur.format(t.paid)}</div>
+                <div class="bar"><span style="width:${pctPaid}%; background:var(--success)"></span></div>
+                <div class="sub">Nog te betalen: ${eur.format(Math.max(0, t.nodig - t.paid))}</div></div>`;
+        if (budgetFocused) { const i = document.getElementById('budgetIn'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
+    }
+
+    function itemRow(p, it) {
+        const opts = STATUSES.map(([k, n]) => `<option value="${k}" ${it.status === k ? 'selected' : ''}>${n}</option>`).join('');
+        const btw = [21, 9, 0].map(v => `<option value="${v}" ${parseNum(it.btw) === v ? 'selected' : ''}>${v}%</option>`).join('');
+        return `<tr data-post="${p.id}" data-item="${it.id}" class="${it.src ? 'from-drawing' : ''}" title="${it.src ? 'Overgenomen uit de tekening' : ''}">
+            <td style="min-width:200px"><input data-f="oms" value="${esc(it.oms)}" placeholder="Omschrijving"></td>
+            <td style="width:70px"><input data-f="aantal" class="num" inputmode="decimal" value="${esc(num.format(parseNum(it.aantal)))}"></td>
+            <td style="width:70px"><input data-f="eenheid" value="${esc(it.eenheid)}" placeholder="st"></td>
+            <td style="width:95px"><input data-f="prijs" class="num" inputmode="decimal" value="${esc(num.format(parseNum(it.prijs)))}"></td>
+            <td style="width:64px"><select data-f="btw">${btw}</select></td>
+            <td class="num" data-out="incl" style="width:100px">${eur.format(itemIncl(it))}</td>
+            <td style="width:100px"><select data-f="status" class="st st-${it.status || 'raming'}">${opts}</select></td>
+            <td style="width:95px"><input data-f="betaald" class="num" inputmode="decimal" value="${parseNum(it.betaald) ? esc(num.format(parseNum(it.betaald))) : ''}" placeholder="0"></td>
+            <td style="min-width:110px"><input data-f="leverancier" value="${esc(it.leverancier)}" placeholder="Bedrijf"></td>
+            <td style="width:30px"><button class="ghost" data-act="del" title="Regel verwijderen">✕</button></td>
+        </tr>`;
+    }
+    function renderPosts() {
+        const el = document.getElementById('posts');
+        if (!data.posten.length) {
+            el.innerHTML = `<div class="empty"><h2>Begin je begroting</h2>
+                <p class="hint">Kies een voorbeeldbegroting, neem de hoeveelheden over uit je tekening, of maak zelf een post aan.</p>
+                <button class="primary" onclick="openModal('tplModal')">📋 Voorbeeldbegroting kiezen</button>
+                <button onclick="importDrawing()">📐 Uit tekening</button>
+                <button onclick="addPost()">➕ Lege post</button></div>`;
+            return;
+        }
+        el.innerHTML = data.posten.map(p => {
+            const t = postTotals(p), f = faseInfo(p.fase);
+            const faseOpts = FASEN.map(([k, n]) => `<option value="${k}" ${p.fase === k ? 'selected' : ''}>${n}</option>`).join('');
+            return `<div class="post ${p.closed ? 'closed' : ''}" data-post="${p.id}">
+                <div class="post-head" data-act="toggle">
+                    <span class="swatch" style="background:${f[2]}"></span>
+                    <span class="chev">▾</span>
+                    <span class="name">${esc(p.naam)} <span style="font-weight:normal; opacity:.6; font-size:.78rem">· ${p.items.length} regel${p.items.length === 1 ? '' : 's'}</span></span>
+                    <span class="paid">betaald ${eur.format(t.paid)}</span>
+                    <span class="tot">${eur.format(t.incl)}</span>
+                </div>
+                <div class="post-body">
+                    <table>
+                        <thead><tr><th>Omschrijving</th><th class="num">Aantal</th><th>Eenheid</th><th class="num">Prijs excl.</th><th>Btw</th><th class="num">Totaal incl.</th><th>Status</th><th class="num">Betaald (€)</th><th>Leverancier</th><th></th></tr></thead>
+                        <tbody>${p.items.map(it => itemRow(p, it)).join('')}</tbody>
+                    </table>
+                    <div class="post-foot">
+                        <button data-act="additem">➕ Regel</button>
+                        <label class="hint" style="margin:0">Naam <input data-pf="naam" value="${esc(p.naam)}" style="width:200px"></label>
+                        <label class="hint" style="margin:0">Fase <select data-pf="fase">${faseOpts}</select></label>
+                        <span class="spacer"></span>
+                        <button data-act="up" title="Omhoog">↑</button><button data-act="down" title="Omlaag">↓</button>
+                        <button data-act="delpost" style="color:var(--danger)">🗑️ Post verwijderen</button>
+                    </div>
+                </div>
+            </div>`;
+        }).join('');
+    }
+    function renderCharts() {
+        const rows = data.posten.map(p => ({ p, t: postTotals(p) })).filter(r => r.t.incl || r.t.paid);
+        const max = Math.max(1, ...rows.map(r => Math.max(r.t.incl, r.t.paid)));
+        document.getElementById('chart').innerHTML = rows.length ? rows.map(({ p, t }) => `
+            <div class="chart-row"><div class="top"><span>${esc(p.naam)}</span><span>${eur.format(t.incl)}</span></div>
+                <div class="bar" style="margin-top:3px; height:8px"><span style="width:${t.incl / max * 100}%; background:${faseInfo(p.fase)[2]}"></span></div>
+                <div class="bar" style="margin-top:2px; height:5px; border:none"><span style="width:${t.paid / max * 100}%; background:var(--success)"></span></div>
+            </div>`).join('') : '<p class="hint">Nog geen bedragen.</p>';
+        const tt = totals(), sum = Object.values(tt.byStatus).reduce((a, b) => a + b, 0);
+        document.getElementById('statusChart').innerHTML = sum ? `
+            <div class="bar" style="height:14px">${STATUSES.map(([k]) => `<span style="width:${tt.byStatus[k] / sum * 100}%; background:${STATUS_COLORS[k]}"></span>`).join('')}</div>
+            <div class="legend" style="flex-direction:column; gap:4px; margin-top:10px">${STATUSES.map(([k, n]) => `<span><i style="background:${STATUS_COLORS[k]}"></i>${n}: ${eur.format(tt.byStatus[k])} (${Math.round(tt.byStatus[k] / sum * 100)}%)</span>`).join('')}</div>
+            <p class="hint" style="margin-top:8px">${Math.round((tt.byStatus.opdracht + tt.byStatus.betaald) / sum * 100)}% van de begroting ligt vast (opdracht gegeven of betaald).</p>`
+            : '<p class="hint">Nog geen bedragen.</p>';
+    }
+    // light = alleen kaarten/grafieken (tijdens typen, zodat de focus blijft)
+    function render(light) {
+        document.getElementById('projName').value = data.project.naam || '';
+        document.getElementById('onvPct').value = parseNum(data.project.onvoorzien);
+        renderCards();
+        if (!light) renderPosts();
+        renderCharts();
+    }
+    function refreshPost(p) {
+        const card = document.querySelector(`.post[data-post="${p.id}"]`);
+        if (!card) return;
+        const t = postTotals(p);
+        card.querySelector('.post-head .tot').textContent = eur.format(t.incl);
+        card.querySelector('.post-head .paid').textContent = 'betaald ' + eur.format(t.paid);
+        p.items.forEach(it => {
+            const td = card.querySelector(`tr[data-item="${it.id}"] [data-out="incl"]`);
+            if (td) td.textContent = eur.format(itemIncl(it));
+        });
+    }
+
+    // ---------- Bewerken ----------
+    const findPost = id => data.posten.find(p => p.id === id);
+    const newItem = (o = {}) => Object.assign({ id: uid(), oms: '', aantal: 1, eenheid: 'st', prijs: 0, btw: 21, status: 'raming', betaald: 0, leverancier: '' }, o);
+    function addPost(naam, fase) {
+        const p = { id: uid(), naam: naam || 'Nieuwe post', fase: fase || 'overig', items: [newItem()] };
+        data.posten.push(p); save(); render();
+        if (!naam) setTimeout(() => { const i = document.querySelector(`.post[data-post="${p.id}"] [data-pf="naam"]`); i && (i.focus(), i.select()); }, 0);
+        return p;
+    }
+    const postsEl = document.getElementById('posts');
+    postsEl.addEventListener('input', e => {
+        const tr = e.target.closest('tr[data-item]'), f = e.target.dataset.f, pf = e.target.dataset.pf;
+        if (tr && f) {
+            const p = findPost(tr.dataset.post), it = p.items.find(i => i.id === tr.dataset.item);
+            it[f] = ['aantal', 'prijs', 'betaald', 'btw'].includes(f) ? parseNum(e.target.value) : e.target.value;
+            if (f === 'betaald' && it[f] > 0 && it.status !== 'betaald' && Math.abs(it[f] - itemIncl(it)) < 0.01) { it.status = 'betaald'; tr.querySelector('[data-f="status"]').value = 'betaald'; }
+            if (f === 'status') e.target.className = 'st st-' + it.status;
+            save(); refreshPost(p); render(true);
+        } else if (pf) {
+            const p = findPost(e.target.closest('.post').dataset.post);
+            p[pf] = e.target.value; save();
+            if (pf === 'fase') { render(); } else { e.target.closest('.post').querySelector('.post-head .name').firstChild.textContent = p.naam + ' '; renderCharts(); }
+        }
+    });
+    postsEl.addEventListener('change', e => {
+        // nette notatie na het verlaten van een getalveld
+        const f = e.target.dataset.f;
+        if (['aantal', 'prijs', 'betaald'].includes(f)) { const v = parseNum(e.target.value); e.target.value = v || f !== 'betaald' ? num.format(v) : ''; }
+    });
+    postsEl.addEventListener('click', e => {
+        const btn = e.target.closest('[data-act]');
+        if (!btn) return;
+        if (btn.dataset.act === 'toggle' && (e.target.closest('input, select, button') && e.target.closest('button') !== btn)) return;
+        const card = btn.closest('.post'), p = card && findPost(card.dataset.post);
+        if (!p) return;
+        const i = data.posten.indexOf(p);
+        switch (btn.dataset.act) {
+            case 'toggle': p.closed = !p.closed; card.classList.toggle('closed', p.closed); save(); return;
+            case 'additem': p.items.push(newItem()); save(); render();
+                setTimeout(() => { const rows = document.querySelectorAll(`.post[data-post="${p.id}"] tr[data-item] [data-f="oms"]`); rows[rows.length - 1].focus(); }, 0); return;
+            case 'del': {
+                const id = btn.closest('tr').dataset.item;
+                p.items = p.items.filter(it => it.id !== id); break;
+            }
+            case 'delpost': if (!confirm(`Post "${p.naam}" met ${p.items.length} regels verwijderen?`)) return; data.posten.splice(i, 1); break;
+            case 'up': if (i > 0) [data.posten[i - 1], data.posten[i]] = [data.posten[i], data.posten[i - 1]]; break;
+            case 'down': if (i < data.posten.length - 1) [data.posten[i + 1], data.posten[i]] = [data.posten[i], data.posten[i + 1]]; break;
+        }
+        save(); render();
+    });
+    function toggleAll() {
+        const close = data.posten.some(p => !p.closed);
+        data.posten.forEach(p => p.closed = close); save(); render();
+    }
+
+    // ---------- Voorbeeldbegrotingen (indicatieprijzen, excl. btw) ----------
+    const T = (oms, aantal, eenheid, prijs, btw = 21) => ({ oms, aantal, eenheid, prijs, btw });
+    const TEMPLATES = {
+        verbouwing: [
+            ['Voorbereiding & advies', 'voorbereiding', [T('Architect / bouwtekeningen', 1, 'post', 4500), T('Constructeur (berekening)', 1, 'post', 1500), T('Omgevingsvergunning (leges)', 1, 'post', 1200, 0)]],
+            ['Sloopwerk', 'sloop', [T('Sloopwerk binnen (arbeid)', 40, 'uur', 50, 9), T('Afvalcontainer 10 m³', 2, 'st', 450)]],
+            ['Ruwbouw', 'ruwbouw', [T('Wand verwijderen + stalen ligger', 1, 'post', 3500), T('Nieuwe binnenwanden (metal stud)', 20, 'm²', 70)]],
+            ['Kozijnen & glas', 'kozijnen', [T('Kunststof kozijn met HR++ glas', 4, 'st', 1100), T('Binnendeuren incl. kozijn', 5, 'st', 450)]],
+            ['Elektra', 'elektra', [T('Groepenkast vervangen', 1, 'st', 1200), T('Wandcontactdozen', 20, 'st', 95), T('Lichtpunten', 10, 'st', 110)]],
+            ['Water & sanitair', 'water', [T('Leidingwerk water en afvoer', 1, 'post', 2500)]],
+            ['Verwarming & ventilatie', 'verwarming', [T('Vloerverwarming', 40, 'm²', 45), T('Ventilatiebox', 1, 'st', 1200)]],
+            ['Keuken', 'keuken', [T('Keuken incl. apparatuur', 1, 'st', 12000), T('Plaatsing keuken', 1, 'post', 1200, 9)]],
+            ['Badkamer', 'badkamer', [T('Badkamer compleet (sanitair + tegels)', 1, 'post', 14000)]],
+            ['Afwerking', 'afwerking', [T('Stucwerk wanden en plafonds', 150, 'm²', 18, 9), T('Vloer (PVC/laminaat) incl. leggen', 60, 'm²', 55), T('Schilderwerk', 1, 'post', 3000, 9)]]
+        ],
+        aanbouw: [
+            ['Voorbereiding & advies', 'voorbereiding', [T('Architect / tekeningen', 1, 'post', 3500), T('Constructeur', 1, 'post', 1200), T('Omgevingsvergunning (leges)', 1, 'post', 1000, 0)]],
+            ['Fundering & ruwbouw', 'ruwbouw', [T('Grondwerk en fundering', 15, 'm²', 350), T('Opgaand metselwerk / houtskeletbouw', 15, 'm²', 750), T('Doorbraak achtergevel + stalen ligger', 1, 'post', 4500)]],
+            ['Dak', 'dak', [T('Plat dak incl. isolatie en bitumen', 16, 'm²', 220), T('Lichtstraat / dakraam', 1, 'st', 2500)]],
+            ['Kozijnen & glas', 'kozijnen', [T('Schuifpui HR++', 1, 'st', 6500)]],
+            ['Installaties', 'elektra', [T('Elektra uitbreiden', 1, 'post', 1500), T('Vloerverwarming', 15, 'm²', 50)]],
+            ['Afwerking', 'afwerking', [T('Stucwerk', 50, 'm²', 18), T('Vloer', 15, 'm²', 60), T('Schilderwerk', 1, 'post', 1200)]]
+        ],
+        badkamer: [
+            ['Sloopwerk', 'sloop', [T('Oude badkamer slopen + afvoer', 1, 'post', 1200, 9)]],
+            ['Water & sanitair', 'water', [T('Leidingwerk water/afvoer verleggen', 1, 'post', 1500, 9)]],
+            ['Badkamer', 'badkamer', [T('Inloopdouche met glazen wand', 1, 'st', 1800), T('Toilet (hangend) incl. inbouwreservoir', 1, 'st', 900), T('Badmeubel met wastafel', 1, 'st', 1200), T('Tegels (wand + vloer)', 30, 'm²', 45), T('Tegelzetter', 30, 'm²', 55, 9), T('Afzuiging', 1, 'st', 250)]],
+            ['Elektra', 'elektra', [T('Spotjes + aansluitingen', 1, 'post', 600, 9)]],
+            ['Verwarming', 'verwarming', [T('Designradiator / handdoekradiator', 1, 'st', 600)]]
+        ],
+        keuken: [
+            ['Keuken', 'keuken', [T('Keukenblok + werkblad', 1, 'st', 9000), T('Apparatuur (inductie, oven, vaatwasser, koelkast, afzuiging)', 1, 'set', 4000), T('Plaatsing', 1, 'post', 1200, 9)]],
+            ['Elektra', 'elektra', [T('Perilex/inductie-groep + extra WCD\'s', 1, 'post', 650, 9)]],
+            ['Water & sanitair', 'water', [T('Water en afvoer aansluiten', 1, 'post', 450, 9)]],
+            ['Afwerking', 'afwerking', [T('Tegelwerk achterwand', 4, 'm²', 120), T('Stuc + schilderwerk', 1, 'post', 800, 9)]]
+        ]
+    };
+    function loadTemplate(name) {
+        TEMPLATES[name].forEach(([naam, fase, items]) => {
+            let p = data.posten.find(x => x.naam === naam);
+            if (!p) { p = { id: uid(), naam, fase, items: [] }; data.posten.push(p); }
+            p.items = p.items.filter(it => it.oms || parseNum(it.prijs));
+            items.forEach(it => p.items.push(newItem(it)));
+        });
+        closeModal('tplModal'); save(); render();
+        toast('Voorbeeldbegroting toegevoegd. Pas de prijzen aan naar je offertes.');
+    }
+
+    // ---------- Hoeveelheden uit de tekening (zelfde browser, via IndexedDB van de tekenpagina) ----------
+    function readDrawing() {
+        return new Promise((res, rej) => {
+            const r = indexedDB.open('cadTekenen', 1);
+            r.onupgradeneeded = () => r.result.createObjectStore('kv');
+            r.onerror = () => rej(r.error);
+            r.onsuccess = () => {
+                try {
+                    const tx = r.result.transaction('kv', 'readonly').objectStore('kv').get('state');
+                    tx.onsuccess = () => res(tx.result || localStorage.getItem('cadDrawingState'));
+                    tx.onerror = () => rej(tx.error);
+                } catch (e) { res(localStorage.getItem('cadDrawingState')); }
+            };
+        });
+    }
+    // [sleutel, post, fase, omschrijving, eenheid, indicatieprijs, btw]
+    const DRAWING_MAP = {
+        wcd: ['Elektra', 'elektra', 'Wandcontactdoos (enkel)', 'st', 85], 'wcd-dubbel': ['Elektra', 'elektra', 'Wandcontactdoos (dubbel)', 'st', 110],
+        schakelaar: ['Elektra', 'elektra', 'Schakelaar', 'st', 80], lichtpunt: ['Elektra', 'elektra', 'Lichtpunt', 'st', 110],
+        rookmelder: ['Elektra', 'elektra', 'Rookmelder (230V)', 'st', 90], groepenkast: ['Elektra', 'elektra', 'Groepenkast', 'st', 1200],
+        lasdoos: ['Elektra', 'elektra', 'Lasdoos', 'st', 25], rj45: ['Elektra', 'elektra', 'Data-aansluiting (RJ45)', 'st', 120], wifi: ['Elektra', 'elektra', 'WiFi access point', 'st', 180],
+        waterpunt: ['Water & sanitair', 'water', 'Wateraansluiting', 'st', 150],
+        radiator: ['Verwarming & ventilatie', 'verwarming', 'Radiator incl. aansluiten', 'st', 450], warmtepomp: ['Verwarming & ventilatie', 'verwarming', 'Warmtepomp / CV-ketel', 'st', 8000],
+        toilet: ['Water & sanitair', 'water', 'Toilet incl. montage', 'st', 750], wastafel: ['Water & sanitair', 'water', 'Wastafel(meubel)', 'st', 600],
+        douche: ['Badkamer', 'badkamer', 'Douche (glaswand + thermostaatkraan)', 'st', 1500], bad: ['Badkamer', 'badkamer', 'Bad incl. kraan', 'st', 1200],
+        deur: ['Kozijnen & glas', 'kozijnen', 'Binnendeur incl. kozijn', 'st', 450], 'deur-dubbel': ['Kozijnen & glas', 'kozijnen', 'Dubbele deur', 'st', 1100],
+        schuifdeur: ['Kozijnen & glas', 'kozijnen', 'Schuifdeur', 'st', 900], raam: ['Kozijnen & glas', 'kozijnen', 'Raam / kozijn HR++', 'st', 1100],
+        trap: ['Ruwbouw', 'ruwbouw', 'Trap', 'st', 3500], 'trap-kwart': ['Ruwbouw', 'ruwbouw', 'Kwarttrap', 'st', 4500], wenteltrap: ['Ruwbouw', 'ruwbouw', 'Wenteltrap', 'st', 6000],
+        aanrecht: ['Keuken', 'keuken', 'Keuken(blok)', 'st', 9000], kookplaat: ['Keuken', 'keuken', 'Keukenkast met kookplaat', 'st', 900],
+        spoelbak: ['Keuken', 'keuken', 'Keukenkast met spoelbak', 'st', 700], keukenkast: ['Keuken', 'keuken', 'Keukenkast 60 cm', 'st', 350],
+        'pipe-electra': ['Elektra', 'elektra', 'Elektra-leiding (buis + draad)', 'm', 12], 'pipe-koudwater': ['Water & sanitair', 'water', 'Waterleiding koud', 'm', 25],
+        'pipe-warmwater': ['Water & sanitair', 'water', 'Waterleiding warm', 'm', 28], 'pipe-afvoer': ['Water & sanitair', 'water', 'Afvoerleiding', 'm', 35],
+        'pipe-vloerverwarming': ['Verwarming & ventilatie', 'verwarming', 'Vloerverwarmingsbuis', 'm', 8], 'pipe-kabelgoot': ['Elektra', 'elektra', 'Kabelgoot', 'm', 30]
+    };
+    async function importDrawing() {
+        let state;
+        try { state = await readDrawing(); } catch (e) { state = null; }
+        if (!state) { alert('Geen tekening gevonden. Maak eerst een tekening op de pagina 📐 Tekenen (in deze browser), en probeer het daarna opnieuw.'); return; }
+        const o = typeof state === 'string' ? JSON.parse(state) : state;
+        const scale = o.cadScale || 100;
+        const hidden = new Set();
+        if (o.cadLayers && o.cadLayers.layers) Object.entries(o.cadLayers.layers).forEach(([k, v]) => { if (!v.v) hidden.add(k); });
+        const counts = {}, lengths = {};
+        let wallLen = 0, floor = 0, rooms = 0;
+        (o.objects || []).forEach(ob => {
+            if (ob.visible === false) return;
+            const st = ob.symbolType;
+            if (st === 'ruimte' && ob.roomName) { floor += parseFloat(ob.roomName.split('|')[1]) || 0; rooms++; return; }
+            if (ob.type === 'line' && (ob.cadType === 'wall' || ob.cadType === 'pipe')) {
+                const len = Math.hypot((ob.x2 - ob.x1) * (ob.scaleX || 1), (ob.y2 - ob.y1) * (ob.scaleY || 1)) / scale;
+                if (ob.cadType === 'wall') wallLen += len; else if (st) lengths[st] = (lengths[st] || 0) + len;
+                return;
+            }
+            if (st && DRAWING_MAP[st]) counts[st] = (counts[st] || 0) + 1;
+        });
+        const lines = [];
+        Object.entries(counts).forEach(([k, n]) => lines.push([k, n]));
+        Object.entries(lengths).forEach(([k, l]) => lines.push([k, Math.ceil(l)]));
+        const extra = [];
+        if (floor > 0) {
+            extra.push(['vloer', 'Afwerking', 'afwerking', 'Vloer incl. leggen', 'm²', 55, Math.round(floor * 10) / 10]);
+            extra.push(['plafond', 'Afwerking', 'afwerking', 'Stucwerk plafonds', 'm²', 20, Math.round(floor * 10) / 10]);
+        }
+        if (wallLen > 0) extra.push(['wanden', 'Afwerking', 'afwerking', 'Stucwerk wanden (≈ muurlengte × 2,6 m × 2 zijden)', 'm²', 18, Math.round(wallLen * 2.6 * 2)]);
+        if (!lines.length && !extra.length) { alert('De tekening bevat nog niets wat in de begroting kan (ruimtes met m², muren, ramen, deuren, installatiepunten of leidingen).'); return; }
+        let added = 0, updated = 0;
+        const put = (src, postName, fase, oms, eenheid, prijs, aantal) => {
+            let p = data.posten.find(x => x.naam === postName);
+            if (!p) { p = { id: uid(), naam: postName, fase, items: [] }; data.posten.push(p); }
+            const it = p.items.find(i => i.src === src);
+            if (it) { if (parseNum(it.aantal) !== aantal) { it.aantal = aantal; updated++; } }
+            else { p.items.push(newItem({ oms, aantal, eenheid, prijs, src, notitie: 'uit tekening' })); added++; }
+        };
+        lines.forEach(([k, n]) => { const m = DRAWING_MAP[k]; put('tekening:' + k, m[0], m[1], m[2], m[3], m[4], n); });
+        extra.forEach(([k, post, fase, oms, eenheid, prijs, aantal]) => put('tekening:' + k, post, fase, oms, eenheid, prijs, aantal));
+        save(); render();
+        toast(`Uit tekening: ${added} nieuwe regels, ${updated} bijgewerkt${rooms ? ` · ${num.format(Math.round(floor * 10) / 10)} m² vloer uit ${rooms} ruimtes` : ''}.`);
+    }
+
+    // ---------- Bestanden ----------
+    function download(blob, name) {
+        const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+        document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    }
+    const fileName = ext => ((data.project.naam || 'begroting').replace(/[^\w\- ]+/g, '').trim() || 'begroting') + ext;
+    function saveFile() { download(new Blob([JSON.stringify({ type: 'bouwbudget', ...data }, null, 1)], { type: 'application/json' }), fileName('.json')); }
+    function exportCSV() {
+        const q = s => `"${String(s ?? '').replace(/"/g, '""')}"`, n = v => String(Math.round(v * 100) / 100).replace('.', ',');
+        const rows = [['Post', 'Fase', 'Omschrijving', 'Aantal', 'Eenheid', 'Prijs excl', 'Btw %', 'Totaal excl', 'Totaal incl', 'Status', 'Betaald', 'Leverancier']];
+        data.posten.forEach(p => p.items.forEach(it => rows.push([q(p.naam), q(faseInfo(p.fase)[1]), q(it.oms), n(parseNum(it.aantal)), q(it.eenheid), n(parseNum(it.prijs)), parseNum(it.btw), n(itemExcl(it)), n(itemIncl(it)), it.status, n(parseNum(it.betaald)), q(it.leverancier)])));
+        const t = totals();
+        rows.push([], [q('Onvoorzien ' + parseNum(data.project.onvoorzien) + '%'), '', '', '', '', '', '', '', n(t.onv)], [q('Totaal nodig'), '', '', '', '', '', '', '', n(t.nodig)], [q('Budget'), '', '', '', '', '', '', '', n(t.budget)]);
+        download(new Blob(['﻿' + rows.map(r => r.join(';')).join('\n')], { type: 'text/csv;charset=utf-8' }), fileName('.csv'));
+    }
+    document.getElementById('fileIn').addEventListener('change', e => {
+        const f = e.target.files[0]; if (!f) return;
+        f.text().then(txt => {
+            const o = JSON.parse(txt);
+            if (!o.posten) throw new Error('geen begroting');
+            data = { project: o.project || emptyData().project, posten: o.posten };
+            save(); render(); toast('Begroting geopend.');
+        }).catch(() => alert('Dit bestand is geen begroting van deze pagina.'));
+        e.target.value = '';
+    });
+    window.addEventListener('storage', e => { if (e.key === KEY && e.newValue) { data = JSON.parse(e.newValue); render(); } });
+
+    render();
+</script>
+</body>
+</html>
