@@ -167,6 +167,20 @@
         .key { position: absolute; top: 2px; right: 4px; font-size: 0.6rem; opacity: 0.6; font-weight: bold; }
         .search-box { width: 100%; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-dark); color: var(--text-light); font-size: 0.85rem; }
         .search-box:focus { outline: 2px solid var(--accent); }
+        .layer-list { display: flex; flex-direction: column; gap: 3px; margin-bottom: 8px; }
+        .layer-row { display: flex; align-items: center; gap: 6px; padding: 5px 6px; border-radius: 5px; cursor: pointer; border: 1px solid transparent; font-size: 0.85rem; color: var(--text-light); }
+        .layer-row:hover { background: var(--stamp-bg); }
+        .layer-row.active { border-color: var(--accent); background: var(--stamp-bg); font-weight: bold; }
+        .layer-row.hidden-layer .layer-name { opacity: 0.45; text-decoration: line-through; }
+        .layer-swatch { width: 4px; align-self: stretch; border-radius: 2px; }
+        .layer-name { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .layer-count { font-size: 0.7rem; opacity: 0.6; min-width: 18px; text-align: right; }
+        .layer-row button { padding: 2px 5px; font-size: 0.8rem; background: transparent; border: none; opacity: 0.85; }
+        .layer-row button:hover { background: var(--accent); }
+        .layer-row button.off { opacity: 0.3; }
+        .layer-opts { display: flex; flex-direction: column; gap: 4px; font-size: 0.8rem; }
+        .pane-sub { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 1px; opacity: 0.75; margin: 6px 0 2px; }
+        .pane-sub:first-child { margin-top: 0; }
         .header-group { display: flex; gap: 6px; align-items: center; }
         .header-sep { width: 1px; height: 26px; background: var(--border-color); margin: 0 4px; }
         header h1 small { font-weight: 400; opacity: 0.6; font-size: 0.8rem; margin-left: 6px; }
@@ -378,18 +392,6 @@
         </div>
 
         <div class="panel-section">
-            <div class="panel-title">Leidingwerk Presets</div>
-            <div style="display:flex; flex-direction:column; gap:6px;">
-                <button class="pipe-btn" data-pipe="electra" onclick="switchTool('pipe-electra')">⚡ Elektra PVC Buis (Geel)</button>
-                <button class="pipe-btn" data-pipe="koudwater" onclick="switchTool('pipe-koudwater')">💧 Koud Water (Blauw)</button>
-                <button class="pipe-btn" data-pipe="warmwater" onclick="switchTool('pipe-warmwater')">🔥 Warm Water (Rood)</button>
-                <button class="pipe-btn" data-pipe="vloerverwarming" onclick="switchTool('pipe-vloerverwarming')">🌀 Vloerverwarming (Oranje)</button>
-                <button class="pipe-btn" data-pipe="afvoer" onclick="switchTool('pipe-afvoer')">🕳️ Vuilwaterafvoer (Grijs)</button>
-                <button class="pipe-btn" data-pipe="kabelgoot" onclick="switchTool('pipe-kabelgoot')" style="border-left: 4px solid #888888;">🛤️ Kabelgoot (Breed)</button>
-            </div>
-        </div>
-
-        <div class="panel-section">
             <div class="panel-title">Raster (Grid)</div>
             <button id="toggleGridBtn" onclick="toggleGrid()" style="width: 100%;"># Raster Aan / Uit</button>
             <div class="input-group" style="margin-top: 10px;">
@@ -439,16 +441,6 @@
             </div>
         </div>
 
-        <div class="panel-section">
-            <div class="panel-title">Lagen (Zichtbaarheid)</div>
-            <div style="display:flex; flex-direction:column; gap:5px; font-size:0.85rem;">
-                <label><input type="checkbox" id="bgLayerCheck" checked onchange="toggleLayer('bg', this.checked)"> Achtergrond</label>
-                <label><input type="checkbox" checked onchange="toggleLayer('wall', this.checked)"> Muren</label>
-                <label><input type="checkbox" checked onchange="toggleLayer('pipe', this.checked)"> Leidingen</label>
-                <label><input type="checkbox" checked onchange="toggleLayer('symbol', this.checked)"> Symbolen</label>
-                <label><input type="checkbox" checked onchange="toggleLayer('text', this.checked)"> Tekst & Maatlijnen</label>
-            </div>
-        </div>
     </div>
 
     <div class="canvas-viewport" id="viewport">
@@ -489,11 +481,6 @@
             <button onclick="mergeActiveWalls()">🔗 Samenvoegen tot één muur</button>
         </div>
 
-        <div class="input-group" style="background: var(--panel-bg); padding: 10px; border-radius: 6px; border: 1px solid var(--border-color); margin-bottom: 10px;">
-            <label for="symbolScale">Grootte installatiesymbolen (<span id="symScaleVal">100</span>%):</label>
-            <input type="range" id="symbolScale" min="50" max="200" value="100" oninput="document.getElementById('symScaleVal').innerText=this.value">
-        </div>
-
         <div class="panel-section" id="selPanel" style="display:none;">
             <div class="panel-title">Geselecteerd object</div>
             <div class="btn-grid">
@@ -504,41 +491,31 @@
                 <button onclick="toggleLock()">🔏 Vastzetten</button>
                 <button id="deleteObject" class="danger-btn">🗑️ Verwijder</button>
             </div>
+            <div class="input-group" style="margin-top:10px; margin-bottom:0">
+                <label for="objLayerSelect">Op laag:</label>
+                <select id="objLayerSelect" onchange="moveSelectionToLayer(this.value)"></select>
+            </div>
             <div style="font-size: 0.75rem; margin-top: 10px; color: var(--text-main); text-align: center;">
                 Tip: Gebruik de <b>Rechtermuisknop</b> op een object voor het snelle actiemenu.
             </div>
         </div>
         
-        <input type="search" id="symbolSearch" class="search-box" placeholder="🔍 Zoek symbool…" title="Bijvoorbeeld: toilet, deur, bed" oninput="filterSymbols(this.value)">
-
-        <div class="panel-section">
-            <div class="panel-title">Componenten: Elektra</div>
-            <div class="stack">
-                <button class="stamp-btn" onclick="addSymbol('wcd')">🔌 Wandcontactdoos (WCD)</button>
-                <button class="stamp-btn" onclick="addSymbol('wcd-dubbel')">🔌🔌 WCD Dubbel</button>
-                <button class="stamp-btn" onclick="addSymbol('schakelaar')">🎛️ Schakelaar (Enkel)</button>
-                <button class="stamp-btn" onclick="addSymbol('lichtpunt')">💡 Centraal / Lichtpunt</button>
-                <button class="stamp-btn" onclick="addSymbol('rookmelder')">🚨 Rookmelder</button>
-                <button class="stamp-btn" onclick="addSymbol('lasdoos')">🟡 Lasdoos</button>
-                <button class="stamp-btn" onclick="addSymbol('groepenkast')">⚡ Meterkast / groepenkast</button>
+        <div class="panel-section" id="layersPanel">
+            <div class="panel-title">Lagen</div>
+            <p class="hint">Klik op een laag om erin te werken. 👁 = tonen/verbergen, 🔒 = vastzetten. Verborgen lagen komen niet in PNG/PDF en niet in de materiaallijst.</p>
+            <div id="layerList" class="layer-list"></div>
+            <div class="layer-opts">
+                <label><input type="checkbox" id="dimOthers" onchange="setLayerOption('dim', this.checked)"> Andere lagen vervagen</label>
+                <label><input type="checkbox" id="lockOthers" onchange="setLayerOption('lockOthers', this.checked)"> Alleen actieve laag bewerken</label>
+                <label><input type="checkbox" id="bgLayerCheck" checked onchange="toggleLayer('bg', this.checked)"> Achtergrond (plattegrond)</label>
             </div>
         </div>
 
-        <div class="panel-section">
-            <div class="panel-title">Verwarming & Data</div>
-            <div class="stack">
-                <button class="stamp-btn" onclick="addSymbol('waterpunt')">🚰 Wateraansluiting</button>
-                <button class="stamp-btn" onclick="addSymbol('radiator')">♨️ Radiator</button>
-                <button class="stamp-btn" onclick="addSymbol('warmtepomp')">📦 Warmtepomp / CV</button>
-                <button class="stamp-btn" onclick="addSymbol('rj45')">🌐 Data (RJ45)</button>
-                <button class="stamp-btn" onclick="addSymbol('wifi')">📡 WiFi Access Point</button>
-                <button class="stamp-btn" onclick="addSymbol('serverkast')">🗄️ Serverkast / IT</button>
-            </div>
-        </div>
-
-        <div class="panel-section">
-            <div class="panel-title">Bouwkundig (ware grootte)</div>
-            <div class="stack">
+        <div class="panel-section" id="symbolPanel">
+            <div class="panel-title" id="symbolPanelTitle">Symbolen</div>
+            <input type="search" id="symbolSearch" class="search-box" placeholder="🔍 Zoek in alle lagen…" title="Bijvoorbeeld: toilet, wcd, radiator" oninput="filterSymbols(this.value)" style="margin-bottom:8px">
+            <div class="layer-pane stack" data-layer="bouw">
+                <div class="pane-sub">Symbolen (ware grootte)</div>
                 <button class="stamp-btn" onclick="addSymbol('deur')">🚪 Deur (90 cm)</button>
                 <button class="stamp-btn" onclick="addSymbol('deur-dubbel')">🚪🚪 Dubbele deur</button>
                 <button class="stamp-btn" onclick="addSymbol('schuifdeur')">↔️ Schuifdeur</button>
@@ -549,12 +526,10 @@
                 <button class="stamp-btn" onclick="addSymbol('trap')">🪜 Rechte trap</button>
                 <button class="stamp-btn" onclick="addSymbol('trap-kwart')">🪜 Kwarttrap (met draai)</button>
                 <button class="stamp-btn" onclick="addSymbol('wenteltrap')">🌀 Wenteltrap</button>
+                <p class="hint" style="margin-top:6px">Muren, ramen en deuren teken je met het gereedschap links (W, F, D).</p>
             </div>
-        </div>
-
-        <div class="panel-section">
-            <div class="panel-title">Sanitair & Keuken (ware grootte)</div>
-            <div class="stack">
+            <div class="layer-pane stack" data-layer="inrichting">
+                <div class="pane-sub">Sanitair & keuken</div>
                 <button class="stamp-btn" onclick="addSymbol('toilet')">🚽 Toilet</button>
                 <button class="stamp-btn" onclick="addSymbol('wastafel')">🪥 Wastafel</button>
                 <button class="stamp-btn" onclick="addSymbol('douche')">🚿 Douche</button>
@@ -565,18 +540,62 @@
                 <button class="stamp-btn" onclick="addSymbol('keukenkast')">▭ Keukenkast (60 cm)</button>
                 <button class="stamp-btn" onclick="addSymbol('koelkast')">🧊 Koelkast</button>
                 <button class="stamp-btn" onclick="addSymbol('wasmachine')">🫧 Wasmachine / droger</button>
-            </div>
-        </div>
-
-        <div class="panel-section">
-            <div class="panel-title">Meubilair (ware grootte)</div>
-            <div class="stack">
+                <div class="pane-sub">Meubels</div>
                 <button class="stamp-btn" onclick="addSymbol('bed')">🛏️ Bed 2-persoons</button>
                 <button class="stamp-btn" onclick="addSymbol('bed1')">🛏️ Bed 1-persoons</button>
                 <button class="stamp-btn" onclick="addSymbol('bank')">🛋️ Bank</button>
                 <button class="stamp-btn" onclick="addSymbol('eettafel')">🍽️ Eettafel + stoelen</button>
                 <button class="stamp-btn" onclick="addSymbol('bureau')">🪑 Bureau</button>
                 <button class="stamp-btn" onclick="addSymbol('kast')">🗄️ Kast</button>
+            </div>
+            <div class="layer-pane stack" data-layer="elektra">
+                <div class="pane-sub">Symbolen</div>
+                <button class="stamp-btn" onclick="addSymbol('wcd')">🔌 Wandcontactdoos (WCD)</button>
+                <button class="stamp-btn" onclick="addSymbol('wcd-dubbel')">🔌🔌 WCD dubbel</button>
+                <button class="stamp-btn" onclick="addSymbol('schakelaar')">🎛️ Schakelaar (enkel)</button>
+                <button class="stamp-btn" onclick="addSymbol('lichtpunt')">💡 Centraal / lichtpunt</button>
+                <button class="stamp-btn" onclick="addSymbol('rookmelder')">🚨 Rookmelder</button>
+                <button class="stamp-btn" onclick="addSymbol('lasdoos')">🟡 Lasdoos</button>
+                <button class="stamp-btn" onclick="addSymbol('groepenkast')">⚡ Meterkast / groepenkast</button>
+                <div class="pane-sub">Leidingen (lijn trekken)</div>
+                <button class="pipe-btn stamp-btn" data-pipe="electra" onclick="switchTool('pipe-electra')">⚡ Elektra PVC-buis (geel)</button>
+            </div>
+            <div class="layer-pane stack" data-layer="water">
+                <div class="pane-sub">Symbolen</div>
+                <button class="stamp-btn" onclick="addSymbol('waterpunt')">🚰 Wateraansluiting</button>
+                <div class="pane-sub">Leidingen (lijn trekken)</div>
+                <button class="pipe-btn stamp-btn" data-pipe="koudwater" onclick="switchTool('pipe-koudwater')">💧 Koud water (blauw)</button>
+                <button class="pipe-btn stamp-btn" data-pipe="warmwater" onclick="switchTool('pipe-warmwater')">🔥 Warm water (rood)</button>
+                <button class="pipe-btn stamp-btn" data-pipe="afvoer" onclick="switchTool('pipe-afvoer')">🕳️ Vuilwaterafvoer (grijs)</button>
+            </div>
+            <div class="layer-pane stack" data-layer="verwarming">
+                <div class="pane-sub">Symbolen</div>
+                <button class="stamp-btn" onclick="addSymbol('radiator')">♨️ Radiator</button>
+                <button class="stamp-btn" onclick="addSymbol('warmtepomp')">📦 Warmtepomp / CV</button>
+                <div class="pane-sub">Leidingen (lijn trekken)</div>
+                <button class="pipe-btn stamp-btn" data-pipe="vloerverwarming" onclick="switchTool('pipe-vloerverwarming')">🌀 Vloerverwarming (oranje)</button>
+            </div>
+            <div class="layer-pane stack" data-layer="data">
+                <div class="pane-sub">Symbolen</div>
+                <button class="stamp-btn" onclick="addSymbol('rj45')">🌐 Data (RJ45)</button>
+                <button class="stamp-btn" onclick="addSymbol('wifi')">📡 WiFi access point</button>
+                <button class="stamp-btn" onclick="addSymbol('serverkast')">🗄️ Serverkast / IT</button>
+                <div class="pane-sub">Leidingen (lijn trekken)</div>
+                <button class="pipe-btn stamp-btn" data-pipe="kabelgoot" onclick="switchTool('pipe-kabelgoot')" style="border-left: 4px solid #888888;">🛤️ Kabelgoot (breed)</button>
+            </div>
+            <div class="layer-pane stack" data-layer="maten">
+                <div class="pane-sub">Maten & tekst</div>
+                <button class="stamp-btn" onclick="switchTool('measure')">📏 Maatlijn (L)</button>
+                <button class="stamp-btn" onclick="switchTool('room')">📐 Ruimte met m² (A)</button>
+                <button class="stamp-btn" onclick="document.getElementById('tool-text').click()">🔤 Tekst</button>
+                <button class="stamp-btn" onclick="addTitleBlock()">🏷️ Titelblok</button>
+                <button class="stamp-btn" onclick="addScaleBar()">📏 Schaalstok</button>
+                <button class="stamp-btn" onclick="addSymbol('noordpijl')">🧭 Noordpijl</button>
+                <button class="stamp-btn" onclick="generateLegend()">📝 Legenda (zichtbare lagen)</button>
+            </div>
+            <div class="input-group" style="margin-top:10px; margin-bottom:0">
+                <label for="symbolScale">Grootte installatiesymbolen (<span id="symScaleVal">100</span>%):</label>
+                <input type="range" id="symbolScale" min="50" max="200" value="100" oninput="document.getElementById('symScaleVal').innerText=this.value">
             </div>
         </div>
 
@@ -676,7 +695,7 @@
     let maxHistory = 20; // Sla tot 20 stappen op in het geheugen
 
     // Eigenschappen die we naast de standaard Fabric-data bewaren
-    const EXTRA_PROPS = ['cadType', 'symbolType', 'roomName', 'uid', 'hostUid', 'hostD', 'hostOff', 'roomSeed'];
+    const EXTRA_PROPS = ['cadType', 'symbolType', 'roomName', 'layer', 'uid', 'hostUid', 'hostD', 'hostOff', 'roomSeed'];
     let bgImage = null; // huidige achtergrond (plattegrond), los van de undo-geschiedenis
 
     // Kleine IndexedDB-wrapper: genoeg ruimte voor grote plattegronden
@@ -709,9 +728,10 @@
     function getScale() { return parseFloat(document.getElementById('scaleInput').value) || 100; }
 
     function serialize(includeBg) {
-        const o = canvas.toJSON(EXTRA_PROPS);
+        const o = withBaseOpacity(() => canvas.toJSON(EXTRA_PROPS));
         if (!includeBg) delete o.backgroundImage;
         o.cadScale = getScale();
+        o.cadLayers = layerState;
         return JSON.stringify(o);
     }
 
@@ -719,6 +739,13 @@
     function loadState(json, cb) {
         const o = typeof json === 'string' ? JSON.parse(json) : json;
         if (o.cadScale) document.getElementById('scaleInput').value = o.cadScale;
+        if (o.cadLayers && o.cadLayers.layers) {
+            const ls = JSON.parse(JSON.stringify(o.cadLayers));
+            LAYERS.forEach(L => { if (!ls.layers[L.id]) ls.layers[L.id] = { v: true, l: false }; });
+            if (!ls.layers[ls.active]) ls.active = 'bouw';
+            layerState = ls;
+            syncLayerOptions();
+        }
         isUndoing = true;
         canvas.loadFromJSON(o, function() {
             if (canvas.backgroundImage && canvas.backgroundImage !== bgImage) {
@@ -735,7 +762,7 @@
             isUndoing = false;
             gridLines = []; // loadFromJSON heeft de rasterlijnen gewist
             if (gridEnabled) updateVisualGrid();
-            switchTool(currentTool); // herstel selecteerbaarheid voor huidige tool
+            switchTool(currentTool); // herstel selecteerbaarheid voor huidige tool (en lagen)
             canvas.renderAll();
             if (cb) cb();
         });
@@ -921,6 +948,14 @@
     canvas.on('object:added', e => {
         attachLineControls(e.target);
         if ((isWall(e.target) || isOpening(e.target)) && !e.target.uid) e.target.uid = newUid();
+        if (isLayerObj(e.target) && !isUndoing) {
+            const o = e.target;
+            const id = layerOf(o), st = layerState.layers[id];
+            // Iets toevoegen in een verborgen of vergrendelde laag: die laag weer zichtbaar en open maken
+            if (!st.v || st.l || (layerState.lockOthers && id !== layerState.active)) { st.v = true; st.l = false; if (layerState.lockOthers) layerState.active = id; setTimeout(applyLayers, 0); }
+            else if (layerState.dim && id !== layerState.active) { o.__baseOpacity = o.opacity ?? 1; o.opacity = o.__baseOpacity * 0.25; }
+            clearTimeout(renderLayerList._t); renderLayerList._t = setTimeout(renderLayerList, 50);
+        }
         // Tijdens het tekenen mogen nieuwe objecten niet meegesleept worden; 'Selecteer' maakt ze weer pakbaar
         if (currentTool !== 'select' && !e.target.excludeFromExport) { e.target.selectable = false; e.target.evented = false; }
     });
@@ -2115,6 +2150,7 @@
             if(toolName === 'pan') canvas.setCursor('grab');
             else canvas.setCursor('crosshair');
         }
+        applyLayers();
 
         updateStatus();
     }
@@ -3024,19 +3060,116 @@
         saveState();
     }
 
+    // ---------- Lagen per vakgebied (bouwkundig, elektra, water, ...) ----------
+    const LAYERS = [
+        { id: 'bouw', name: 'Bouwkundig', icon: '🧱', color: '#7a7a7a' },
+        { id: 'inrichting', name: 'Inrichting', icon: '🚽', color: '#c08a3e' },
+        { id: 'elektra', name: 'Elektra', icon: '⚡', color: '#f2c200' },
+        { id: 'water', name: 'Water', icon: '💧', color: '#00aaff' },
+        { id: 'verwarming', name: 'Verwarming', icon: '♨️', color: '#ff5533' },
+        { id: 'data', name: 'Data', icon: '🌐', color: '#a66bd6' },
+        { id: 'maten', name: 'Maten & tekst', icon: '📏', color: '#2a6df4' }
+    ];
+    const SYMBOL_LAYER = {};
+    [['bouw', 'wall raam deur hek trap deur-dubbel schuifdeur kolom berging entree trap-kwart wenteltrap'],
+     ['inrichting', 'toilet wastafel douche bad aanrecht spoelbak kookplaat keukenkast koelkast wasmachine bed bed1 bank eettafel bureau kast'],
+     ['elektra', 'wcd wcd-dubbel schakelaar lichtpunt rookmelder lasdoos groepenkast pipe-electra'],
+     ['water', 'waterpunt pipe-koudwater pipe-warmwater pipe-afvoer'],
+     ['verwarming', 'radiator warmtepomp pipe-vloerverwarming'],
+     ['data', 'rj45 wifi serverkast pipe-kabelgoot'],
+     ['maten', 'ruimte maat titelblok schaalstok noordpijl']
+    ].forEach(([l, list]) => list.split(' ').forEach(t => SYMBOL_LAYER[t] = l));
+    let layerState = { active: 'bouw', dim: false, lockOthers: false, layers: {} };
+    LAYERS.forEach(L => layerState.layers[L.id] = { v: true, l: false });
+    const layerInfo = id => LAYERS.find(L => L.id === id) || LAYERS[0];
+
+    function guessLayer(o) {
+        if (o.symbolType && SYMBOL_LAYER[o.symbolType]) return SYMBOL_LAYER[o.symbolType];
+        if (o.cadType === 'wall') return 'bouw';
+        if (o.cadType === 'text') return 'maten';
+        return layerState.active;
+    }
+    const isLayerObj = o => o && !o.excludeFromExport && !gridLines.includes(o);
+    function layerOf(o) {
+        if (!o.layer || !layerState.layers[o.layer]) o.layer = guessLayer(o);
+        return o.layer;
+    }
+    // Zichtbaarheid, vastzetten en vervagen toepassen op alle objecten
+    function applyLayers() {
+        const sel = currentTool === 'select';
+        canvas.getObjects().forEach(o => {
+            if (!isLayerObj(o)) return;
+            const id = layerOf(o), st = layerState.layers[id];
+            if (o.__baseOpacity === undefined) o.__baseOpacity = o.opacity ?? 1;
+            o.visible = st.v;
+            const locked = st.l || (layerState.lockOthers && id !== layerState.active);
+            o.selectable = o.evented = sel && st.v && !locked;
+            o.opacity = o.__baseOpacity * (layerState.dim && id !== layerState.active ? 0.25 : 1);
+        });
+        const a = canvas.getActiveObject();
+        if (a && (a.visible === false || !a.selectable) && a.type !== 'activeSelection') canvas.discardActiveObject();
+        canvas.requestRenderAll();
+        renderLayerList();
+    }
+    // Tijdelijk de echte doorzichtigheid terugzetten (voor opslaan en exporteren)
+    function withBaseOpacity(fn) {
+        const changed = [];
+        canvas.getObjects().forEach(o => { if (o.__baseOpacity !== undefined && o.opacity !== o.__baseOpacity) { changed.push([o, o.opacity]); o.opacity = o.__baseOpacity; } });
+        try { return fn(); } finally { changed.forEach(([o, op]) => o.opacity = op); }
+    }
+    function renderLayerList() {
+        const list = document.getElementById('layerList');
+        if (!list) return;
+        const counts = {};
+        canvas.getObjects().forEach(o => { if (isLayerObj(o)) counts[layerOf(o)] = (counts[layerOf(o)] || 0) + 1; });
+        list.innerHTML = '';
+        LAYERS.forEach(L => {
+            const st = layerState.layers[L.id];
+            const row = document.createElement('div');
+            row.className = 'layer-row' + (L.id === layerState.active ? ' active' : '') + (st.v ? '' : ' hidden-layer');
+            row.dataset.layer = L.id;
+            row.title = 'Klik om in deze laag te werken';
+            row.innerHTML = `<span class="layer-swatch" style="background:${L.color}"></span><span class="layer-name">${L.icon} ${L.name}</span><span class="layer-count">${counts[L.id] || ''}</span>`;
+            const eye = document.createElement('button'); eye.textContent = '👁'; eye.title = st.v ? 'Verbergen' : 'Tonen'; if (!st.v) eye.className = 'off';
+            eye.onclick = ev => { ev.stopPropagation(); st.v = !st.v; applyLayers(); saveState(); };
+            const lock = document.createElement('button'); lock.textContent = st.l ? '🔒' : '🔓'; lock.title = st.l ? 'Losmaken' : 'Vastzetten'; if (!st.l) lock.className = 'off';
+            lock.onclick = ev => { ev.stopPropagation(); st.l = !st.l; applyLayers(); saveState(); };
+            row.append(eye, lock);
+            row.onclick = () => setActiveLayer(L.id);
+            list.appendChild(row);
+        });
+        const sel = document.getElementById('objLayerSelect');
+        if (sel && !sel.options.length) LAYERS.forEach(L => sel.add(new Option(`${L.icon} ${L.name}`, L.id)));
+    }
+    function setActiveLayer(id, keepPane) {
+        layerState.active = id;
+        const st = layerState.layers[id];
+        st.v = true; st.l = false; // in de actieve laag kun je altijd werken
+        if (!keepPane) showLayerPane(id);
+        applyLayers();
+        saveState();
+    }
+    function showLayerPane(id) {
+        const L = layerInfo(id);
+        document.getElementById('symbolPanelTitle').textContent = `Symbolen – ${L.name}`;
+        const q = document.getElementById('symbolSearch').value.trim();
+        if (!q) document.querySelectorAll('.layer-pane').forEach(p => p.style.display = p.dataset.layer === id ? '' : 'none');
+    }
+    function setLayerOption(key, val) { layerState[key] = val; applyLayers(); saveState(); }
+    function moveSelectionToLayer(id) {
+        canvas.getActiveObjects().forEach(o => o.layer = id);
+        applyLayers(); saveState();
+        statusBar.innerText = `Verplaatst naar laag ${layerInfo(id).name}.`;
+    }
+    function syncLayerOptions() {
+        document.getElementById('dimOthers').checked = !!layerState.dim;
+        document.getElementById('lockOthers').checked = !!layerState.lockOthers;
+        showLayerPane(layerState.active);
+    }
+
+    // Oude laag-schakelaar (alleen nog voor de achtergrond)
     function toggleLayer(type, isVisible) {
-        if (type === 'bg') {
-            if (bgImage) { bgImage.visible = isVisible; persistBg(); }
-        } else {
-            canvas.getObjects().forEach(obj => {
-                if (obj.cadType === type) {
-                    obj.visible = isVisible;
-                    obj.evented = isVisible && currentTool === 'select';
-                    obj.selectable = isVisible && currentTool === 'select';
-                }
-            });
-        }
-        canvas.discardActiveObject();
+        if (type === 'bg' && bgImage) { bgImage.visible = isVisible; persistBg(); }
         canvas.requestRenderAll();
     }
 
@@ -3080,7 +3213,7 @@
         canvas.setDimensions({ width: Math.ceil(b.w), height: Math.ceil(b.h) });
         canvas.setViewportTransform([1, 0, 0, 1, -b.x, -b.y]);
         try {
-            return fn(b);
+            return withBaseOpacity(() => fn(b));
         } finally {
             gridLines.forEach(l => l.visible = true);
             canvas.setDimensions({ width: oldW, height: oldH });
@@ -3168,6 +3301,7 @@
     function generateLegend() {
         let items = {};
         canvas.getObjects().forEach(obj => {
+            if (obj.visible === false) return; // alleen zichtbare lagen
             if (obj.symbolType && SYMBOL_LABELS[obj.symbolType] && (obj.cadType === 'symbol' || obj.cadType === 'pipe' || obj.cadType === 'wall')) {
                 let color = obj.stroke;
                 if (obj.type === 'group') { let sub = obj.getObjects()[0]; color = sub.stroke || sub.fill; }
@@ -3195,6 +3329,7 @@
         const counts = {}, lengths = {}, rooms = [];
         const scale = getScale();
         canvas.getObjects().forEach(obj => {
+            if (obj.visible === false) return; // alleen zichtbare lagen tellen mee
             if (obj.cadType === 'symbol' && obj.symbolType) {
                 const name = SYMBOL_LABELS[obj.symbolType] || obj.symbolType;
                 counts[name] = (counts[name] || 0) + 1;
@@ -3260,13 +3395,13 @@
         updateStatus();
     }
     // ---------- Panelen inklappen, symbolen zoeken, selectiepaneel ----------
-    const FOLD_DEFAULT = ['Leidingwerk Presets', 'Raster (Grid)', 'Verwarming & Data', 'Meubilair (ware grootte)', 'Uitlijnen (Meerdere objecten)', 'Eigen Stempels', 'Componenten: Elektra'];
+    const FOLD_DEFAULT = ['Raster (Grid)', 'Uitlijnen (Meerdere objecten)', 'Eigen Stempels'];
     function setupPanels() {
         let saved = null;
         try { saved = JSON.parse(localStorage.getItem('cadPanels') || 'null'); } catch (e) {}
         document.querySelectorAll('.panel-section').forEach(sec => {
             const title = sec.querySelector(':scope > .panel-title');
-            if (!title || sec.id === 'wallPanel' || sec.id === 'mergePanel' || sec.id === 'selPanel') return;
+            if (!title || ['wallPanel', 'mergePanel', 'selPanel', 'symbolPanel'].includes(sec.id)) return;
             const key = title.textContent.trim();
             sec.dataset.key = key;
             title.classList.add('foldable');
@@ -3282,29 +3417,26 @@
     }
     function filterSymbols(q) {
         q = q.trim().toLowerCase();
-        document.querySelectorAll('.right-sidebar .panel-section').forEach(sec => {
-            const btns = sec.querySelectorAll('.stamp-btn');
-            if (!btns.length) return;
+        document.querySelectorAll('.layer-pane').forEach(pane => {
             let hits = 0;
-            btns.forEach(b => { const ok = !q || b.textContent.toLowerCase().includes(q); b.style.display = ok ? '' : 'none'; if (ok) hits++; });
-            if (q) { sec.style.display = hits ? '' : 'none'; sec.classList.toggle('search-open', hits > 0); if (hits) sec.classList.remove('collapsed'); }
-            else { sec.style.display = ''; if (sec.classList.contains('search-open')) { sec.classList.remove('search-open'); } }
+            pane.querySelectorAll('.stamp-btn').forEach(b => { const ok = !q || b.textContent.toLowerCase().includes(q); b.style.display = ok ? '' : 'none'; if (ok) hits++; });
+            pane.querySelectorAll('.pane-sub, .hint').forEach(h => h.style.display = q ? 'none' : '');
+            pane.style.display = q ? (hits ? '' : 'none') : (pane.dataset.layer === layerState.active ? '' : 'none');
         });
-        if (!q) {
-            // oorspronkelijke in-/uitklapstand terugzetten
-            let saved = null;
-            try { saved = JSON.parse(localStorage.getItem('cadPanels') || 'null'); } catch (e) {}
-            document.querySelectorAll('.right-sidebar .panel-section[data-key]').forEach(sec => {
-                const closed = saved ? saved.includes(sec.dataset.key) : FOLD_DEFAULT.includes(sec.dataset.key);
-                sec.classList.toggle('collapsed', closed);
-            });
-        }
     }
     function updateSelPanel() {
-        document.getElementById('selPanel').style.display = canvas.getActiveObject() ? '' : 'none';
+        const a = canvas.getActiveObject();
+        document.getElementById('selPanel').style.display = a ? '' : 'none';
+        if (a) {
+            const ls = [...new Set(canvas.getActiveObjects().map(layerOf))];
+            const sel = document.getElementById('objLayerSelect');
+            sel.value = ls.length === 1 ? ls[0] : '';
+        }
     }
     ['selection:created', 'selection:updated', 'selection:cleared'].forEach(ev => canvas.on(ev, updateSelPanel));
     setupPanels();
+    syncLayerOptions();
+    renderLayerList();
 
     init();
 </script>
