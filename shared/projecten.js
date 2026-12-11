@@ -2,6 +2,7 @@
 // De pagina's werken met een "werkkopie" (tekening in IndexedDB 'cadTekenen', budget en planning in localStorage).
 // Het actieve project ís die werkkopie; bij wisselen wordt hij bewaard in 'bouwProjecten' en de nieuwe ingeladen.
 (function () {
+    const SCRIPT_SRC = document.currentScript ? document.currentScript.src : location.href;
     const ACTIVE = 'bouwActiefProject';
     const BUDGET = 'bouwBudget', PLANNING = 'bouwPlanning';
 
@@ -154,7 +155,7 @@
     const btn = document.createElement('button');
     btn.className = 'pj-btn'; btn.type = 'button';
     btn.title = 'Projecten: wisselen, nieuw, opslaan als bestand';
-    btn.innerHTML = '📁 <span>Project</span> ▾';
+    btn.innerHTML = '📁 <span>Project</span> <i class="pj-cloud" style="font-style:normal"></i> ▾';
     const header = document.querySelector('header');
     const nav = header && header.querySelector('.nav');
     if (nav) nav.parentNode.insertBefore(btn, nav); else if (header) header.appendChild(btn);
@@ -163,7 +164,8 @@
     modal.className = 'pj-modal';
     modal.innerHTML = `<div class="pj-box">
         <h2>📁 Projecten</h2>
-        <p class="pj-hint">Elk project heeft een eigen tekening, begroting en planning. Alles wordt automatisch in deze browser bewaard. Met ⬇️ Exporteren maak je een back-up of zet je een project op een andere computer.</p>
+        <p class="pj-hint">Elk project heeft een eigen tekening, begroting en planning. Alles wordt automatisch bewaard in deze browser, en als je bent ingelogd ook online. Met ⬇️ Exporteren maak je een extra back-up als bestand.</p>
+        <div id="pjAccount" class="pj-item" style="margin-bottom:12px"></div>
         <div class="pj-top">
             <input id="pjNewName" placeholder="Naam nieuw project (bijv. Verbouwing Dorpsstraat 12)">
             <button class="pj-primary" id="pjNew">➕ Nieuw project</button>
@@ -204,7 +206,9 @@
     async function show() {
         await snapshot();
         await renderList();
+        renderAccount();
         modal.classList.add('show');
+        if (user) sync(true);
     }
     function hide() { modal.classList.remove('show'); }
     async function refreshButton() {
@@ -237,6 +241,7 @@
         if (names.includes(rec.naam)) rec.naam += ' (import)';
         await proj.put(rec);
         await renderList();
+        sync(true);
         if (confirm(`Project "${rec.naam}" is geïmporteerd. Nu openen?`)) openProject(rec.id);
     };
     $('#pjList').addEventListener('click', async e => {
@@ -247,12 +252,13 @@
             case 'open': await openProject(id); break;
             case 'rename': {
                 const n = prompt('Nieuwe naam:', rec.naam); if (!n || !n.trim()) return;
-                rec.naam = n.trim(); await proj.put(rec); await renderList(); refreshButton(); break;
+                rec.naam = n.trim(); rec.updated = Date.now(); await proj.put(rec); await renderList(); refreshButton(); sync(true); break;
             }
             case 'dup': {
                 const copy = JSON.parse(JSON.stringify(rec));
                 Object.assign(copy, { id: uid(), naam: rec.naam + ' (kopie)', created: Date.now(), updated: Date.now() });
-                await proj.put(copy); await renderList(); toast('Kopie gemaakt.'); break;
+                delete copy.syncedUpdated;
+                await proj.put(copy); await renderList(); toast('Kopie gemaakt.'); sync(true); break;
             }
             case 'export': {
                 const { tekening, bg, budget, planning } = rec;
@@ -263,6 +269,7 @@
                 if (!confirm(`Project "${rec.naam}" definitief verwijderen? Tekening, begroting en planning van dit project zijn dan weg.\n\nTip: exporteer het eerst als back-up.`)) return;
                 const others = (await proj.all()).filter(p => p.id !== id);
                 await proj.del(id);
+                if (rec.syncedUpdated) { setDeleted([...deletedIds(), id]); if (user) await sync(true); }
                 if (id === activeId()) {
                     if (others.length) { others.sort((a, b) => b.updated - a.updated); await openProject(others[0].id, true); }
                     else { const fresh = emptyProject('Mijn project'); await proj.put(fresh); await openProject(fresh.id, true); }
@@ -273,11 +280,183 @@
         }
     });
 
-    // Bewaar het werk in het project als je de pagina verlaat of wegklikt
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && !window.bouwProjectSwitching) snapshot(); });
+    // Bewaar het werk in het project (en online) als je de pagina verlaat of wegklikt
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && !window.bouwProjectSwitching) (user ? sync(true) : snapshot()); });
     // Ander tabblad heeft van project gewisseld: deze pagina opnieuw laden
     window.addEventListener('storage', e => { if (e.key === ACTIVE && e.newValue && e.newValue !== e.oldValue) { window.bouwProjectSwitching = true; location.reload(); } });
 
-    window.bouwProjects = { show, snapshot, open: openProject, list: () => proj.all() };
-    ensure().then(refreshButton).catch(err => console.warn('Projecten niet beschikbaar', err));
+
+    // ---------- Online opslaan (Firebase): zelfde projecten op al je apparaten ----------
+    const FB_URL = new URL('firebase.js', SCRIPT_SRC).href;
+    const CHUNK = 300000; // tekens per deel (Firestore-document max. 1 MiB)
+    const DELETED = 'bouwProjectenVerwijderd';
+    let fb = null, user = null, syncing = null, cloudState = 'uit', cloudMsg = '';
+    const deletedIds = () => parse(localStorage.getItem(DELETED)) || [];
+    const setDeleted = ids => localStorage.setItem(DELETED, JSON.stringify(ids));
+    const isEmptyRec = r => {
+        const t = typeof r.tekening === 'string' ? parse(r.tekening) : r.tekening;
+        return !(t && t.objects && t.objects.length) && !r.bg && !(r.budget && r.budget.posten && r.budget.posten.length) && !(r.planning && r.planning.taken && r.planning.taken.length);
+    };
+    const projCol = () => fb.collection(fb.db, 'bouwProjecten', user.uid, 'projecten');
+    const projDoc = id => fb.doc(fb.db, 'bouwProjecten', user.uid, 'projecten', id);
+    const partCol = id => fb.collection(fb.db, 'bouwProjecten', user.uid, 'projecten', id, 'delen');
+
+    function setCloud(state, msg) {
+        cloudState = state; cloudMsg = msg || '';
+        const icon = { uit: '', bezig: '⏳', ok: '☁️', fout: '⚠️' }[state];
+        const el = btn.querySelector('.pj-cloud');
+        el.textContent = icon;
+        btn.title = state === 'uit' ? 'Projecten (niet ingelogd: alleen op dit apparaat)' : state === 'ok' ? 'Projecten · online opgeslagen' : state === 'bezig' ? 'Projecten · bezig met synchroniseren…' : 'Projecten · ' + (msg || 'synchroniseren mislukt');
+        renderAccount();
+    }
+    async function upload(rec) {
+        const payload = JSON.stringify({ tekening: rec.tekening || null, bg: rec.bg || null, budget: rec.budget || null, planning: rec.planning || null });
+        const n = Math.max(1, Math.ceil(payload.length / CHUNK));
+        const old = await fb.getDocs(partCol(rec.id));
+        const batch = fb.writeBatch(fb.db);
+        for (let i = 0; i < n; i++) batch.set(fb.doc(partCol(rec.id), String(i)), { d: payload.slice(i * CHUNK, (i + 1) * CHUNK) });
+        old.docs.forEach(d => { if (+d.id >= n) batch.delete(d.ref); });
+        batch.set(projDoc(rec.id), { naam: rec.naam, created: rec.created || Date.now(), updated: rec.updated, delen: n, grootte: payload.length, versie: 1 });
+        await batch.commit();
+        rec.syncedUpdated = rec.updated; rec.owner = user.uid;
+        await proj.put(rec);
+    }
+    async function download(id, meta) {
+        const parts = await fb.getDocs(partCol(id));
+        const pieces = parts.docs.map(d => [+d.id, d.data().d]).filter(([i]) => i < meta.delen).sort((a, b) => a[0] - b[0]);
+        if (pieces.length !== meta.delen) throw new Error('onvolledig project ' + id);
+        const data = JSON.parse(pieces.map(p => p[1]).join(''));
+        return Object.assign({ id, naam: meta.naam, created: meta.created, updated: meta.updated, syncedUpdated: meta.updated, owner: user.uid }, data);
+    }
+    async function removeCloud(id) {
+        const parts = await fb.getDocs(partCol(id));
+        const batch = fb.writeBatch(fb.db);
+        parts.docs.forEach(d => batch.delete(d.ref));
+        batch.delete(projDoc(id));
+        await batch.commit();
+    }
+    // Lokaal en online gelijktrekken. Nieuwste wint; bij een conflict blijven beide versies bewaard.
+    function sync(quiet) {
+        if (!user || !fb) return Promise.resolve();
+        if (syncing) return syncing;
+        syncing = (async () => {
+            if (!quiet) setCloud('bezig');
+            let reloadActive = false, switchTo = null;
+            try {
+                await snapshot();
+                // eerst verwijderingen doorgeven
+                const del = deletedIds();
+                for (const id of del) { try { await removeCloud(id); } catch (e) { throw e; } }
+                setDeleted([]);
+                const cloud = await fb.getDocs(projCol());
+                const metas = {}; cloud.docs.forEach(d => metas[d.id] = d.data());
+                const locals = {}; (await proj.all()).forEach(r => locals[r.id] = r);
+                const act = activeId();
+                for (const [id, meta] of Object.entries(metas)) {
+                    const loc = locals[id];
+                    if (!loc) { await proj.put(await download(id, meta)); continue; }
+                    if (loc.owner && loc.owner !== user.uid) continue;
+                    const dirty = loc.updated !== loc.syncedUpdated;
+                    if (meta.updated > (loc.syncedUpdated || 0)) {
+                        const remote = await download(id, meta);
+                        if (dirty) {
+                            // op beide apparaten gewijzigd: online versie als kopie bewaren, deze versie online zetten
+                            const copy = Object.assign({}, remote, { id: uid(), naam: remote.naam + ' (versie ander apparaat)', syncedUpdated: undefined, updated: Date.now() });
+                            await proj.put(copy); await upload(copy); await upload(loc);
+                        } else {
+                            await proj.put(remote);
+                            if (id === act) reloadActive = true;
+                        }
+                    } else if (dirty || loc.naam !== meta.naam) {
+                        await upload(loc);
+                    }
+                }
+                const cloudHas = Object.keys(metas).length > 0;
+                for (const loc of Object.values(locals)) {
+                    if (metas[loc.id] || (loc.owner && loc.owner !== user.uid)) continue;
+                    if (loc.syncedUpdated && loc.updated === loc.syncedUpdated) {
+                        // op een ander apparaat verwijderd
+                        await proj.del(loc.id);
+                        if (loc.id === act) switchTo = true;
+                    } else if (cloudHas && isEmptyRec(loc) && !loc.syncedUpdated) {
+                        // leeg startproject op een nieuw apparaat: niet uploaden, maar je online projecten tonen
+                        await proj.del(loc.id);
+                        if (loc.id === act) switchTo = true;
+                    } else {
+                        await upload(loc);
+                    }
+                }
+                setCloud('ok');
+                if (switchTo) {
+                    const rest = (await proj.all()).sort((a, b) => b.updated - a.updated);
+                    if (rest.length) { sessionStorage.setItem('pjMsg', 'Je online projecten zijn geladen.'); await openProject(rest[0].id, true); return; }
+                }
+                if (reloadActive) {
+                    sessionStorage.setItem('pjMsg', 'Dit project is bijgewerkt vanaf een ander apparaat.');
+                    await openProject(act, true); return;
+                }
+                if (modal.classList.contains('show')) renderList();
+                refreshButton();
+            } catch (e) {
+                console.warn('Synchroniseren mislukt', e);
+                const code = (e && e.code) || '';
+                setCloud('fout', code.includes('permission') ? 'geen toegang (Firestore-regels nog niet ingesteld?)' : navigator.onLine === false ? 'offline – wordt later bijgewerkt' : 'synchroniseren mislukt');
+            } finally { syncing = null; }
+        })();
+        return syncing;
+    }
+    async function initCloud() {
+        try { fb = await import(FB_URL); }
+        catch (e) { console.warn('Firebase niet geladen', e); setCloud('uit'); renderAccount(); return; }
+        fb.onAuthStateChanged(fb.auth, u => {
+            user = u;
+            if (u) sync(); else setCloud('uit');
+            renderAccount();
+        });
+        setInterval(() => { if (user && document.visibilityState === 'visible') sync(true); }, 60000);
+        let lastFocus = 0;
+        window.addEventListener('focus', () => { if (user && Date.now() - lastFocus > 10000) { lastFocus = Date.now(); sync(true); } });
+        window.addEventListener('online', () => user && sync());
+    }
+    function renderAccount() {
+        const box = modal.querySelector('#pjAccount');
+        if (!box) return;
+        if (!fb) { box.innerHTML = `<span class="pj-hint" style="margin:0">☁️ Online opslaan is niet beschikbaar (geen verbinding met Firebase). Je projecten staan wel veilig in deze browser.</span>`; return; }
+        if (!user) {
+            box.innerHTML = `<div class="pj-hint" style="margin:0 0 6px"><b>☁️ Inloggen om je projecten op al je apparaten te gebruiken</b></div>
+                <form id="pjLogin" class="pj-top" style="margin:0">
+                    <input type="email" id="pjEmail" placeholder="E-mailadres" autocomplete="username" required>
+                    <input type="password" id="pjPass" placeholder="Wachtwoord" autocomplete="current-password" required>
+                    <button class="pj-primary" type="submit">Inloggen</button>
+                    <button type="button" id="pjForgot">Wachtwoord vergeten</button>
+                </form><div class="pj-hint" id="pjLoginMsg" style="margin:4px 0 0"></div>`;
+            box.querySelector('#pjLogin').onsubmit = async e => {
+                e.preventDefault();
+                const msg = box.querySelector('#pjLoginMsg'); msg.textContent = 'Bezig met inloggen…';
+                try { await fb.signInWithEmailAndPassword(fb.auth, box.querySelector('#pjEmail').value.trim(), box.querySelector('#pjPass').value); }
+                catch (err) { msg.textContent = /invalid|wrong|not-found|credential/.test(err.code || '') ? 'E-mailadres of wachtwoord klopt niet.' : 'Inloggen mislukt: ' + (err.code || err.message); }
+            };
+            box.querySelector('#pjForgot').onclick = async () => {
+                const email = box.querySelector('#pjEmail').value.trim();
+                if (!email) { box.querySelector('#pjLoginMsg').textContent = 'Vul eerst je e-mailadres in.'; return; }
+                try { await fb.sendPasswordResetEmail(fb.auth, email); box.querySelector('#pjLoginMsg').textContent = 'Er is een e-mail verstuurd om je wachtwoord opnieuw in te stellen.'; }
+                catch (err) { box.querySelector('#pjLoginMsg').textContent = 'Versturen mislukt: ' + (err.code || err.message); }
+            };
+            return;
+        }
+        const st = { ok: '☁️ Alles staat online', bezig: '⏳ Bezig met synchroniseren…', fout: '⚠️ ' + cloudMsg, uit: '' }[cloudState];
+        box.innerHTML = `<div class="pj-row" style="flex-wrap:wrap"><span class="pj-hint" style="margin:0; flex:1">Ingelogd als <b>${esc(user.email)}</b> · ${esc(st)}</span>
+            <button id="pjSyncNow">🔄 Nu synchroniseren</button><button id="pjLogout">Uitloggen</button></div>`;
+        box.querySelector('#pjSyncNow').onclick = () => sync();
+        box.querySelector('#pjLogout').onclick = async () => {
+            await sync();
+            if (!confirm('Uitloggen? Je projecten blijven ook op dit apparaat staan. Op een gedeelde computer kun je ze daarna in het overzicht verwijderen (online blijven ze bewaard).')) return;
+            await fb.signOut(fb.auth);
+        };
+    }
+
+    window.bouwProjects = { show, snapshot, sync, open: openProject, list: () => proj.all() };
+    ensure().then(() => { refreshButton(); initCloud(); }).catch(err => console.warn('Projecten niet beschikbaar', err));
+    const pjMsg = sessionStorage.getItem('pjMsg');
+    if (pjMsg) { sessionStorage.removeItem('pjMsg'); setTimeout(() => toast(pjMsg), 600); }
 })();
