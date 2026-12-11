@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bouwplanner</title>
+<style>
+    :root {
+        --bg: #1a1b26; --side: #24283b; --panel: #2f354f; --btn: #363d59; --row: #262a3e; --row2: #2b3046;
+        --accent: #7aa2f7; --text: #a9b1d6; --light: #c0caf5; --border: #414868;
+        --danger: #f7768e; --success: #9ece6a; --warn: #e0af68; --weekend: rgba(255,255,255,0.035);
+    }
+    :root.light-mode {
+        --bg: #f0f2f5; --side: #ffffff; --panel: #ffffff; --btn: #ffffff; --row: #ffffff; --row2: #f7f8fa;
+        --accent: #3d6fe0; --text: #444; --light: #111; --border: #d4d7de; --weekend: rgba(0,0,0,0.04);
+    }
+    * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+    html, body { height: 100%; }
+    body { margin: 0; background: var(--bg); color: var(--text); display: flex; flex-direction: column; }
+    header { background: var(--side); border-bottom: 1px solid var(--border); padding: 10px 20px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+    header h1 { margin: 0; font-size: 1.2rem; color: var(--light); font-weight: 600; }
+    .nav { display: flex; gap: 4px; background: var(--bg); padding: 3px; border-radius: 8px; border: 1px solid var(--border); }
+    .nav a { color: var(--text); text-decoration: none; padding: 6px 12px; border-radius: 6px; font-size: 0.85rem; }
+    .nav a:hover { background: var(--btn); color: var(--light); }
+    .nav a.on { background: var(--accent); color: #1a1b26; font-weight: bold; }
+    .actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    button { background: var(--btn); color: var(--light); border: 1px solid var(--border); padding: 7px 12px; border-radius: 5px; cursor: pointer; font-size: 0.85rem; transition: background .15s; }
+    button:hover { background: var(--accent); color: #1a1b26; }
+    button.on, button.primary { background: var(--accent); color: #1a1b26; font-weight: bold; border-color: var(--accent); }
+    button.ghost { background: transparent; border-color: transparent; padding: 2px 5px; font-size: 0.8rem; }
+    button.ghost:hover { background: var(--accent); }
+    select, input { background: var(--bg); color: var(--light); border: 1px solid var(--border); border-radius: 4px; padding: 4px 6px; font-size: 0.82rem; }
+    input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+    input:disabled { opacity: .55; }
+    .top { padding: 14px 20px 0; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; }
+    .card .lbl { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 1px; opacity: .8; }
+    .card .val { font-size: 1.2rem; color: var(--light); font-weight: 700; margin-top: 3px; }
+    .card .sub { font-size: 0.74rem; opacity: .75; margin-top: 2px; }
+    .card input { font-size: 1rem; font-weight: 700; margin-top: 3px; width: 100%; }
+    .bar { height: 8px; background: var(--bg); border-radius: 4px; overflow: hidden; border: 1px solid var(--border); margin-top: 6px; }
+    .bar span { display: block; height: 100%; background: var(--success); }
+    .toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 12px 20px; }
+    .toolbar .spacer { flex: 1; }
+    .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+    .seg button { border: none; border-radius: 0; }
+    .hint { font-size: 0.78rem; opacity: .8; }
+
+    /* Gantt */
+    .gantt-wrap { flex: 1; min-height: 0; margin: 0 20px 16px; border: 1px solid var(--border); border-radius: 8px; overflow: auto; background: var(--row); position: relative; }
+    .g-row { display: flex; height: 34px; border-bottom: 1px solid var(--border); }
+    .g-row:nth-child(even) .g-left { background: var(--row2); }
+    .g-left { position: sticky; left: 0; z-index: 3; background: var(--row); display: flex; align-items: center; gap: 4px; padding: 0 6px; border-right: 2px solid var(--border); flex: 0 0 auto; }
+    .g-head { position: sticky; top: 0; z-index: 5; height: 46px; }
+    .g-head .g-left { z-index: 6; background: var(--side); font-size: 0.68rem; text-transform: uppercase; letter-spacing: .5px; opacity: 1; color: var(--text); }
+    .g-head .g-time { background: var(--side); }
+    .c-num { width: 22px; text-align: right; font-size: 0.72rem; opacity: .6; }
+    .c-name { width: 190px; } .c-fase { width: 120px; } .c-dur { width: 48px; } .c-na { width: 110px; } .c-start { width: 122px; } .c-end { width: 74px; font-size: 0.78rem; } .c-pct { width: 46px; } .c-act { width: 46px; display: flex; }
+    .gantt-wrap.compact .c-fase, .gantt-wrap.compact .c-na, .gantt-wrap.compact .c-start, .gantt-wrap.compact .c-pct { display: none; }
+    .gantt-wrap.compact .c-name { width: 170px; }
+    .g-left input, .g-left select { height: 26px; }
+    .c-dur input, .c-pct input { width: 100%; text-align: right; }
+    .c-name input, .c-fase select, .c-na select, .c-start input { width: 100%; }
+    .g-row.milestone .c-name input { font-weight: 700; }
+    .g-row.fase-row .g-left { background: var(--side) !important; }
+    .g-time { position: relative; flex: 0 0 auto; }
+    .g-row:not(.g-head) .g-time { background-image: var(--wk-bg); }
+    .scale-top, .scale-bot { position: absolute; left: 0; right: 0; display: flex; }
+    .scale-top { top: 0; height: 22px; border-bottom: 1px solid var(--border); }
+    .scale-bot { top: 22px; height: 24px; }
+    .scale-top div, .scale-bot div { flex: 0 0 auto; font-size: 0.68rem; border-left: 1px solid var(--border); padding: 3px 4px; overflow: hidden; white-space: nowrap; color: var(--text); }
+    .scale-top div { font-weight: 700; color: var(--light); }
+    .scale-bot div.we { opacity: .45; }
+    .gbar { position: absolute; top: 6px; height: 22px; border-radius: 5px; cursor: grab; display: flex; align-items: center; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,.3); z-index: 2; }
+    .gbar.dep { cursor: default; }
+    .gbar .prog { position: absolute; left: 0; top: 0; bottom: 0; background: rgba(0,0,0,.28); }
+    .gbar .lbl { position: relative; font-size: 0.72rem; color: #11131c; font-weight: 600; padding: 0 6px; white-space: nowrap; pointer-events: none; }
+    .gbar .rz { position: absolute; right: 0; top: 0; bottom: 0; width: 8px; cursor: ew-resize; }
+    .gbar.done { opacity: .6; }
+    .gbar.late { outline: 2px solid var(--danger); }
+    .gms { position: absolute; top: 8px; width: 18px; height: 18px; transform: rotate(45deg); border-radius: 3px; z-index: 2; cursor: grab; }
+    .ms-lbl { position: absolute; top: 9px; font-size: 0.72rem; font-weight: 700; color: var(--light); white-space: nowrap; z-index: 2; pointer-events: none; }
+    .today { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--danger); z-index: 4; pointer-events: none; }
+    .today::after { content: 'vandaag'; position: absolute; top: 2px; left: 4px; font-size: 0.62rem; color: var(--danger); font-weight: bold; }
+    svg.deps { position: absolute; top: 0; left: 0; pointer-events: none; z-index: 1; overflow: visible; }
+    .empty { text-align: center; padding: 50px 20px; }
+    .empty h2 { color: var(--light); }
+    .fase-legend { display: flex; flex-wrap: wrap; gap: 8px; font-size: 0.72rem; padding: 0 20px 6px; }
+    .fase-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+    .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--side); border: 1px solid var(--accent); color: var(--light); padding: 10px 18px; border-radius: 20px; font-size: 0.85rem; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 50; }
+    .toast.show { opacity: 1; }
+    .modal { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: none; align-items: center; justify-content: center; z-index: 40; }
+    .modal.show { display: flex; }
+    .modal-box { background: var(--side); border: 1px solid var(--border); border-radius: 10px; padding: 18px 20px; width: min(640px, 94vw); max-height: 86vh; overflow: auto; }
+    .modal-box h2 { margin-top: 0; color: var(--light); font-size: 1.1rem; }
+    table.fase-tbl { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+    table.fase-tbl th, table.fase-tbl td { padding: 5px 6px; border-bottom: 1px solid var(--border); text-align: left; }
+    table.fase-tbl td.num, table.fase-tbl th.num { text-align: right; }
+    @media print {
+        @page { size: A3 landscape; margin: 10mm; }
+        header .actions, .nav, .toolbar, .c-act, .toast { display: none !important; }
+        body { background: #fff; display: block; height: auto; }
+        .gantt-wrap { overflow: visible; border-color: #999; margin: 0; }
+        .g-left, .g-head .g-left, .g-head .g-time { background: #fff !important; color: #000; }
+        input, select { border: none; background: transparent; color: #000; -webkit-appearance: none; appearance: none; }
+        .card { background: #fff; border-color: #bbb; } .card .val, header h1 { color: #000; }
+    }
+</style>
+</head>
+<body>
+<header>
+    <h1>📅 Bouwplanner</h1>
+    <nav class="nav">
+        <a href="../tekenen/">📐 Tekenen</a>
+        <a href="../bouwbudget/">💶 Budget</a>
+        <a href="../bouwplanner/" class="on">📅 Planning</a>
+    </nav>
+    <div class="actions">
+        <input type="file" id="fileIn" accept=".json" style="display:none">
+        <button onclick="document.getElementById('fileIn').click()" title="Planning (.json) openen">📂 Openen</button>
+        <button onclick="saveFile()" title="Planning bewaren als .json-bestand">💾 Opslaan</button>
+        <button onclick="exportICS()" title="Alle taken in je agenda (Google, Outlook, iPhone)">📆 Naar agenda</button>
+        <button onclick="exportCSV()" title="Openen in Excel">📊 CSV</button>
+        <button onclick="window.print()" title="Afdrukken of opslaan als PDF (A3 liggend)">🖨️ Print / PDF</button>
+        <button onclick="document.documentElement.classList.toggle('light-mode'); localStorage.setItem('bouwTheme', document.documentElement.classList.contains('light-mode') ? 'light' : 'dark')" title="Licht / donker">🌗</button>
+    </div>
+</header>
+
+<div class="top"><div class="cards" id="cards"></div></div>
+
+<div class="toolbar">
+    <input id="projName" placeholder="Naam van het project" style="font-size:1rem; font-weight:700; min-width:220px" oninput="data.project.naam = this.value; save()">
+    <button class="primary" onclick="addTask()">➕ Taak</button>
+    <button onclick="addTask(true)" title="Moment zonder duur, bijv. 'Vergunning binnen' of 'Oplevering'">◆ Mijlpaal</button>
+    <button onclick="openModal('tplModal')">📋 Voorbeeldplanning</button>
+    <button onclick="showFases()">💶 Fasen & budget</button>
+    <button id="compactBtn" onclick="data.compact = !data.compact; save(); render()" title="Kolommen fase, na-taak, start en % tonen of verbergen">◧ Smalle tabel</button>
+    <span class="spacer"></span>
+    <span class="hint">Zoom:</span>
+    <div class="seg" id="zoomSeg">
+        <button data-z="28">Dag</button><button data-z="12">Week</button><button data-z="4">Maand</button>
+    </div>
+    <button onclick="scrollToToday()">⌖ Vandaag</button>
+</div>
+<div class="fase-legend" id="faseLegend"></div>
+
+<div class="gantt-wrap" id="gantt"></div>
+
+<div class="modal" id="tplModal" onclick="if (event.target === this) closeModal('tplModal')">
+    <div class="modal-box" style="width:min(480px,94vw)">
+        <h2>Voorbeeldplanning</h2>
+        <p class="hint">Vervangt de huidige taken door een standaard volgorde. Taken staan "na" elkaar: verander je een duur, dan schuift de rest vanzelf mee.</p>
+        <label class="hint">Startdatum <input type="date" id="tplStart" style="margin-left:6px"></label>
+        <div style="display:flex; flex-direction:column; gap:8px; margin-top:12px">
+            <button onclick="loadTemplate('verbouwing')" style="text-align:left">🏠 Complete verbouwing <span class="hint">(± 5 maanden)</span></button>
+            <button onclick="loadTemplate('aanbouw')" style="text-align:left">🧱 Aanbouw <span class="hint">(± 4 maanden incl. vergunning)</span></button>
+            <button onclick="loadTemplate('badkamer')" style="text-align:left">🛁 Badkamer renoveren <span class="hint">(± 3 weken)</span></button>
+        </div>
+        <button onclick="closeModal('tplModal')" style="margin-top:12px; width:100%">Annuleren</button>
+    </div>
+</div>
+
+<div class="modal" id="faseModal" onclick="if (event.target === this) closeModal('faseModal')">
+    <div class="modal-box">
+        <h2>Fasen, periode en budget</h2>
+        <div id="faseBody"></div>
+        <button onclick="closeModal('faseModal')" style="margin-top:12px; width:100%">Sluiten</button>
+    </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+    // ---------- Fasen (gedeeld met het bouwbudget) ----------
+    const FASEN = [
+        ['voorbereiding', 'Voorbereiding & vergunning', '#8e9aaf'],
+        ['sloop', 'Sloopwerk', '#b0704a'],
+        ['ruwbouw', 'Ruwbouw & fundering', '#8a8a8a'],
+        ['dak', 'Dak', '#c27a3a'],
+        ['kozijnen', 'Kozijnen & glas', '#4fa3a5'],
+        ['elektra', 'Elektra', '#e0b000'],
+        ['water', 'Water & sanitair', '#00aaff'],
+        ['verwarming', 'Verwarming & ventilatie', '#ff5533'],
+        ['keuken', 'Keuken', '#a66bd6'],
+        ['badkamer', 'Badkamer', '#1abc9c'],
+        ['afwerking', 'Afwerking', '#7aa2f7'],
+        ['buiten', 'Tuin & buitenwerk', '#5aa469'],
+        ['overig', 'Advies, leges & overig', '#c0a060']
+    ];
+    const faseInfo = k => FASEN.find(f => f[0] === k) || FASEN[FASEN.length - 1];
+
+    const KEY = 'bouwPlanning';
+    const uid = () => Math.random().toString(36).slice(2, 10);
+    const emptyData = () => ({ project: { naam: '' }, zoom: 12, taken: [] });
+    let data = emptyData();
+    try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.taken) data = s; } catch (e) {}
+    if (localStorage.getItem('bouwTheme') === 'light') document.documentElement.classList.add('light-mode');
+    const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    function save() { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) { toast('Bewaren in de browser is mislukt'); } }
+    function toast(msg) { const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 2600); }
+    function openModal(id) { document.getElementById(id).classList.add('show'); }
+    function closeModal(id) { document.getElementById(id).classList.remove('show'); }
+
+    // ---------- Datums (werkdagen: ma t/m vr) ----------
+    const DAY = 86400000;
+    const parseD = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+    const fmtISO = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const addDays = (d, n) => { const r = new Date(d); r.setDate(r.getDate() + n); return r; };
+    const isWE = d => d.getDay() === 0 || d.getDay() === 6;
+    const toWorkday = d => { let r = new Date(d); while (isWE(r)) r = addDays(r, 1); return r; };
+    const nextWorkday = d => toWorkday(addDays(d, 1));
+    function addWorkdays(d, n) { let r = new Date(d); while (n > 0) { r = addDays(r, 1); if (!isWE(r)) n--; } return r; }
+    const dayDiff = (a, b) => Math.round((b - a) / DAY);
+    const MONTHS = ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
+    const DAYS = ['zo', 'ma', 'di', 'wo', 'do', 'vr', 'za'];
+    const fmtShort = d => `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}`;
+    const fmtLong = d => `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+    function isoWeek(d) { const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); const day = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - day); const y0 = new Date(Date.UTC(t.getUTCFullYear(), 0, 1)); return Math.ceil(((t - y0) / DAY + 1) / 7); }
+    const today = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate()); };
+
+    // Planning doorrekenen: taken met "na" beginnen de werkdag na hun voorganger
+    function schedule() {
+        const byId = Object.fromEntries(data.taken.map(t => [t.id, t]));
+        const res = {}, visiting = new Set();
+        function calc(t) {
+            if (res[t.id]) return res[t.id];
+            if (visiting.has(t.id)) { t.na = ''; } // kringverwijzing voorkomen
+            visiting.add(t.id);
+            let start;
+            const pred = t.na && byId[t.na];
+            if (pred) { const pe = calc(pred); start = pe.ms ? toWorkday(pe.end) : nextWorkday(pe.end); }
+            else start = toWorkday(parseD(t.start || fmtISO(today())));
+            const dur = Math.max(0, Math.round(t.duur || 0));
+            const ms = !!t.mijlpaal || dur === 0;
+            const end = ms ? start : addWorkdays(start, dur - 1);
+            visiting.delete(t.id);
+            return res[t.id] = { start, end, ms };
+        }
+        data.taken.forEach(calc);
+        return res;
+    }
+
+    // ---------- Weergave ----------
+    let S = {};
+    const HEAD = 46, ROW = 34; // hoogte kop en rij (incl. rand), zie CSS
+    const COLS = '<span class="c-num">#</span><span class="c-name">Taak</span><span class="c-fase">Fase</span><span class="c-dur" title="Werkdagen">Dagen</span><span class="c-na">Na taak</span><span class="c-start">Start</span><span class="c-end">Eind</span><span class="c-pct">%</span><span class="c-act"></span>';
+    function render() {
+        S = schedule();
+        document.getElementById('projName').value = data.project.naam || '';
+        document.querySelectorAll('#zoomSeg button').forEach(b => b.classList.toggle('on', +b.dataset.z === data.zoom));
+        if (data.compact === undefined) data.compact = window.innerWidth < 1700;
+        document.getElementById('gantt').classList.toggle('compact', !!data.compact);
+        document.getElementById('compactBtn').classList.toggle('on', !!data.compact);
+        document.getElementById('faseLegend').innerHTML = [...new Set(data.taken.map(t => t.fase))].map(k => `<span><i style="background:${faseInfo(k)[2]}"></i>${faseInfo(k)[1]}</span>`).join('');
+        renderCards();
+        renderGantt();
+    }
+    function range() {
+        const all = Object.values(S);
+        let a = all.length ? new Date(Math.min(...all.map(r => r.start))) : today();
+        let b = all.length ? new Date(Math.max(...all.map(r => r.end))) : addDays(today(), 60);
+        a = addDays(a, -((a.getDay() + 6) % 7) - 7); // maandag, een week ervoor
+        b = addDays(b, 21);
+        return { a, b, days: dayDiff(a, b) + 1 };
+    }
+    function renderCards() {
+        const el = document.getElementById('cards');
+        if (!data.taken.length) { el.innerHTML = ''; return; }
+        const all = Object.values(S);
+        const start = new Date(Math.min(...all.map(r => r.start))), end = new Date(Math.max(...all.map(r => r.end)));
+        let wd = 0; for (let d = new Date(start); d <= end; d = addDays(d, 1)) if (!isWE(d)) wd++;
+        let tot = 0, done = 0;
+        data.taken.forEach(t => { const w = Math.max(1, t.duur || 0); tot += w; done += w * (t.voortgang || 0) / 100; });
+        const pct = tot ? Math.round(done / tot * 100) : 0;
+        const tdy = today();
+        const now = data.taken.filter(t => S[t.id].start <= tdy && S[t.id].end >= tdy && !S[t.id].ms);
+        const late = data.taken.filter(t => S[t.id].end < tdy && (t.voortgang || 0) < 100);
+        const nextMs = data.taken.filter(t => S[t.id].ms && S[t.id].start >= tdy).sort((x, y) => S[x.id].start - S[y.id].start)[0];
+        el.innerHTML = `
+            <div class="card"><div class="lbl">Start</div><div class="val">${fmtLong(start)}</div><div class="sub">${data.taken.length} taken</div></div>
+            <div class="card"><div class="lbl">Klaar (oplevering)</div><div class="val">${fmtLong(end)}</div><div class="sub">${wd} werkdagen · ± ${Math.round(dayDiff(start, end) / 7)} weken</div></div>
+            <div class="card"><div class="lbl">Voortgang</div><div class="val">${pct}%</div><div class="bar"><span style="width:${pct}%"></span></div></div>
+            <div class="card"><div class="lbl">Nu bezig</div><div class="val" style="font-size:.95rem">${now.length ? now.map(t => esc(t.naam)).slice(0, 2).join(', ') + (now.length > 2 ? ` +${now.length - 2}` : '') : '–'}</div><div class="sub">${nextMs ? 'Volgende mijlpaal: ' + esc(nextMs.naam) + ' (' + fmtShort(S[nextMs.id].start) + ')' : ''}</div></div>
+            <div class="card" style="${late.length ? 'border-color:var(--danger)' : ''}"><div class="lbl">Achter op schema</div><div class="val" style="${late.length ? 'color:var(--danger)' : 'color:var(--success)'}">${late.length ? late.length + ' taak' + (late.length > 1 ? 'en' : '') : 'Geen 👍'}</div><div class="sub">${late.length ? esc(late[0].naam) + (late.length > 1 ? ' …' : '') : 'Einddatum voorbij en niet 100%'}</div></div>`;
+    }
+    function renderGantt() {
+        const el = document.getElementById('gantt');
+        if (!data.taken.length) {
+            el.innerHTML = `<div class="empty"><h2>Maak je planning</h2><p class="hint">Begin met een voorbeeldplanning of voeg zelf taken toe.<br>Bij "Na taak" kies je waar een taak op wacht; dan schuift hij vanzelf mee.</p>
+                <button class="primary" onclick="openModal('tplModal')">📋 Voorbeeldplanning kiezen</button> <button onclick="addTask()">➕ Eerste taak</button></div>`;
+            return;
+        }
+        const R = range(), W = data.zoom, width = R.days * W;
+        const off = (R.a.getDay() + 6) % 7; // 0 = maandag
+        el.style.setProperty('--wk-bg', W >= 4 ? `repeating-linear-gradient(90deg, transparent 0 ${5 * W}px, var(--weekend) ${5 * W}px ${7 * W}px)` : 'none');
+        el.style.setProperty('--wk-off', `${-off * W}px`);
+        // tijdschaal
+        let top = '', bot = '';
+        if (W >= 12) {
+            for (let i = 0; i < R.days;) {
+                const d = addDays(R.a, i), n = Math.min(7 - ((d.getDay() + 6) % 7), R.days - i);
+                top += `<div style="width:${n * W}px">wk ${isoWeek(d)} · ${d.getDate()} ${MONTHS[d.getMonth()]}</div>`; i += n;
+            }
+            for (let i = 0; i < R.days; i++) { const d = addDays(R.a, i); bot += `<div class="${isWE(d) ? 'we' : ''}" style="width:${W}px; padding:3px 0; text-align:center">${W >= 24 ? DAYS[d.getDay()][0] + d.getDate() : (d.getDay() === 1 ? d.getDate() : '')}</div>`; }
+        } else {
+            for (let i = 0; i < R.days;) {
+                const d = addDays(R.a, i), dim = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate(), n = Math.min(dim - d.getDate() + 1, R.days - i);
+                top += `<div style="width:${n * W}px">${MONTHS[d.getMonth()]} ${d.getFullYear()}</div>`; i += n;
+            }
+            for (let i = 0; i < R.days;) { const d = addDays(R.a, i), n = Math.min(7 - ((d.getDay() + 6) % 7), R.days - i); bot += `<div style="width:${n * W}px">${n * W > 22 ? isoWeek(d) : ''}</div>`; i += n; }
+        }
+        const x = d => dayDiff(R.a, d) * W;
+        const naOpts = cur => data.taken.map((t, i) => `<option value="${t.id}" ${t.id === cur ? 'selected' : ''}>${i + 1}. ${esc(t.naam).slice(0, 22)}</option>`).join('');
+        const faseOpts = cur => FASEN.map(([k, n]) => `<option value="${k}" ${k === cur ? 'selected' : ''}>${n}</option>`).join('');
+        const tdy = today();
+        let rows = `<div class="g-row g-head"><div class="g-left">${COLS}</div><div class="g-time" style="width:${width}px"><div class="scale-top">${top}</div><div class="scale-bot">${bot}</div></div></div>`;
+        data.taken.forEach((t, i) => {
+            const s = S[t.id], f = faseInfo(t.fase), dep = !!(t.na && data.taken.some(o => o.id === t.na));
+            const late = s.end < tdy && (t.voortgang || 0) < 100;
+            const bl = x(s.start), bw = Math.max(W, x(s.end) - x(s.start) + W), label = esc(t.naam) + (t.wie ? ' · ' + esc(t.wie) : '');
+            const outside = !s.ms && bw < (t.naam.length + (t.wie ? t.wie.length + 3 : 0)) * 6.6 + 14;
+            const bar = s.ms
+                ? `<div class="gms" data-id="${t.id}" style="left:${x(s.start) + W / 2 - 9}px; background:${f[2]}" title="${esc(t.naam)} · ${fmtShort(s.start)}"></div><span class="ms-lbl" style="left:${x(s.start) + W / 2 + 14}px">${esc(t.naam)}</span>`
+                : `<div class="gbar ${dep ? 'dep' : ''} ${(t.voortgang || 0) >= 100 ? 'done' : ''} ${late ? 'late' : ''}" data-id="${t.id}" style="left:${x(s.start)}px; width:${Math.max(W, x(s.end) - x(s.start) + W)}px; background:${f[2]}" title="${esc(t.naam)}\n${fmtShort(s.start)} – ${fmtShort(s.end)} (${t.duur} werkdagen)${t.wie ? '\nUitvoerder: ' + esc(t.wie) : ''}${dep ? '\nVolgt na taak ' + (data.taken.findIndex(o => o.id === t.na) + 1) : '\nSleep om te verplaatsen'}">
+                    <div class="prog" style="width:${t.voortgang || 0}%"></div>${outside ? '' : `<span class="lbl">${label}</span>`}<div class="rz" title="Sleep om de duur te veranderen"></div></div>${outside ? `<span class="ms-lbl" style="left:${bl + bw + 5}px; font-weight:600">${label}</span>` : ''}`;
+            rows += `<div class="g-row ${s.ms ? 'milestone' : ''}" data-id="${t.id}">
+                <div class="g-left">
+                    <span class="c-num">${i + 1}</span>
+                    <span class="c-name"><input data-f="naam" value="${esc(t.naam)}" placeholder="Taak"></span>
+                    <span class="c-fase"><select data-f="fase" style="border-left:4px solid ${f[2]}">${faseOpts(t.fase)}</select></span>
+                    <span class="c-dur"><input data-f="duur" type="number" min="0" value="${t.duur}" title="Werkdagen (0 = mijlpaal)"></span>
+                    <span class="c-na"><select data-f="na"><option value="">— vaste datum —</option>${naOpts(t.na).replace(`value="${t.id}"`, `value="${t.id}" disabled`)}</select></span>
+                    <span class="c-start"><input data-f="start" type="date" value="${fmtISO(s.start)}" ${dep ? 'disabled title="Begint automatisch na de gekozen taak"' : ''}></span>
+                    <span class="c-end">${s.ms ? '◆' : fmtShort(s.end)}</span>
+                    <span class="c-pct"><input data-f="voortgang" type="number" min="0" max="100" step="10" value="${t.voortgang || 0}"></span>
+                    <span class="c-act"><button class="ghost" data-act="more" title="Uitvoerder en notitie">⋯</button><button class="ghost" data-act="del" title="Verwijderen">✕</button></span>
+                </div>
+                <div class="g-time" style="width:${width}px; background-position-x: ${-off * W}px">${bar}</div>
+            </div>`;
+        });
+        const tx = x(tdy) + W / 2, H = HEAD + data.taken.length * ROW;
+        rows += `<div id="overlay" style="position:absolute; top:0; left:0; width:${width}px; height:${H}px; pointer-events:none">
+            ${tdy >= R.a && tdy <= R.b ? `<div class="today" style="left:${tx}px"></div>` : ''}
+            <svg class="deps" width="${width}" height="${H}">${depLines(x, W)}</svg></div>`;
+        const sl = el.scrollLeft, st = el.scrollTop;
+        el.innerHTML = rows;
+        const leftW = el.querySelector('.g-left').offsetWidth;
+        document.getElementById('overlay').style.left = leftW + 'px';
+        el.scrollLeft = sl; el.scrollTop = st;
+        el.dataset.leftw = leftW;
+        render.R = R;
+    }
+    // Pijltjes van eind voorganger naar begin opvolger
+    function depLines(x, W) {
+        let out = '';
+        data.taken.forEach((t, i) => {
+            const j = data.taken.findIndex(o => o.id === t.na);
+            if (j < 0) return;
+            const p = S[t.na], s = S[t.id];
+            const x1 = x(p.end) + (p.ms ? W / 2 + 9 : W), y1 = HEAD + j * ROW + ROW / 2;
+            const x2 = x(s.start) + (s.ms ? W / 2 - 9 : 0), y2 = HEAD + i * ROW + ROW / 2;
+            const mx = Math.max(x1 + 6, Math.min(x2 - 6, x1 + 6));
+            out += `<path d="M${x1} ${y1} H${mx} V${y2} H${x2 - 2}" fill="none" stroke="var(--text)" stroke-opacity=".55" stroke-width="1.3"/><path d="M${x2 - 6} ${y2 - 4} L${x2} ${y2} L${x2 - 6} ${y2 + 4}" fill="none" stroke="var(--text)" stroke-opacity=".7" stroke-width="1.3"/>`;
+        });
+        return out;
+    }
+
+    // ---------- Bewerken ----------
+    const gantt = document.getElementById('gantt');
+    const findTask = id => data.taken.find(t => t.id === id);
+    gantt.addEventListener('change', e => {
+        const row = e.target.closest('.g-row[data-id]'), f = e.target.dataset.f;
+        if (!row || !f) return;
+        const t = findTask(row.dataset.id);
+        let v = e.target.value;
+        if (f === 'duur') { v = Math.max(0, parseInt(v) || 0); t.mijlpaal = v === 0; }
+        if (f === 'voortgang') v = Math.max(0, Math.min(100, parseInt(v) || 0));
+        if (f === 'na' && v) {
+            // geen kring: voorganger mag niet (via via) zelf na deze taak komen
+            let p = findTask(v), guard = 0;
+            while (p && guard++ < 999) { if (p.id === t.id) { alert('Dat kan niet: die taak wacht zelf (via via) al op deze taak.'); render(); return; } p = findTask(p.na); }
+        }
+        if (f === 'na' && !v) t.start = fmtISO(S[t.id].start); // vaste datum = huidige plek
+        t[f] = v;
+        save(); render();
+    });
+    gantt.addEventListener('input', e => {
+        if (e.target.dataset.f !== 'naam') return;
+        const t = findTask(e.target.closest('.g-row').dataset.id);
+        t.naam = e.target.value; save();
+        const lbl = gantt.querySelector(`.gbar[data-id="${t.id}"] .lbl`); if (lbl) lbl.textContent = t.naam + (t.wie ? ' · ' + t.wie : '');
+    });
+    gantt.addEventListener('focusout', e => { if (e.target.dataset.f === 'naam') { renderCards(); } });
+    gantt.addEventListener('click', e => {
+        const b = e.target.closest('[data-act]'); if (!b) return;
+        const t = findTask(b.closest('.g-row').dataset.id), i = data.taken.indexOf(t);
+        if (b.dataset.act === 'del') {
+            if (!confirm(`Taak "${t.naam}" verwijderen?`)) return;
+            data.taken.forEach(o => { if (o.na === t.id) { o.start = fmtISO(S[o.id].start); o.na = t.na || ''; } });
+            data.taken.splice(i, 1);
+        } else if (b.dataset.act === 'more') {
+            const wie = prompt('Uitvoerder / bedrijf (mag leeg):', t.wie || ''); if (wie === null) return;
+            t.wie = wie.trim();
+            const nb = prompt('Notitie (mag leeg):', t.notitie || ''); if (nb !== null) t.notitie = nb.trim();
+        }
+        save(); render();
+    });
+    // Rijen verplaatsen met Alt + pijltjes in een veld
+    gantt.addEventListener('keydown', e => {
+        if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+        const row = e.target.closest('.g-row[data-id]'); if (!row) return;
+        const i = data.taken.findIndex(t => t.id === row.dataset.id), j = i + (e.key === 'ArrowUp' ? -1 : 1);
+        if (j < 0 || j >= data.taken.length) return;
+        e.preventDefault();
+        [data.taken[i], data.taken[j]] = [data.taken[j], data.taken[i]];
+        const f = e.target.dataset.f; save(); render();
+        const el = gantt.querySelector(`.g-row[data-id="${data.taken[j].id}"] [data-f="${f}"]`); el && el.focus();
+    });
+
+    // Balken slepen (verplaatsen) en uiteinde slepen (duur)
+    let drag = null;
+    gantt.addEventListener('mousedown', e => {
+        const bar = e.target.closest('.gbar, .gms'); if (!bar || e.button !== 0) return;
+        const t = findTask(bar.dataset.id), resize = e.target.classList.contains('rz');
+        if (!resize && t.na) { toast(`Deze taak begint automatisch na taak ${data.taken.findIndex(o => o.id === t.na) + 1}. Zet "Na taak" op "vaste datum" om hem vrij te slepen.`); return; }
+        e.preventDefault();
+        drag = { t, resize, x0: e.clientX, bar, left0: parseFloat(bar.style.left), w0: parseFloat(bar.style.width || 0), start0: S[t.id].start, duur0: t.duur };
+        document.body.style.cursor = resize ? 'ew-resize' : 'grabbing';
+    });
+    window.addEventListener('mousemove', e => {
+        if (!drag) return;
+        const W = data.zoom, dx = e.clientX - drag.x0;
+        if (drag.resize) drag.bar.style.width = Math.max(W, drag.w0 + dx) + 'px';
+        else drag.bar.style.left = (drag.left0 + dx) + 'px';
+        const days = Math.round(dx / W);
+        if (drag.resize) {
+            const end = addDays(S[drag.t.id].end, days);
+            let n = 0; for (let d = new Date(drag.start0); d <= end; d = addDays(d, 1)) if (!isWE(d)) n++;
+            drag.preview = Math.max(1, n);
+            toast(`${drag.t.naam}: ${drag.preview} werkdagen`);
+        } else {
+            drag.preview = toWorkday(addDays(drag.start0, days));
+            toast(`${drag.t.naam}: start ${fmtShort(drag.preview)}`);
+        }
+    });
+    window.addEventListener('mouseup', () => {
+        if (!drag) return;
+        const d = drag; drag = null; document.body.style.cursor = '';
+        if (d.preview === undefined) return;
+        if (d.resize) { d.t.duur = d.preview; d.t.mijlpaal = false; }
+        else d.t.start = fmtISO(d.preview);
+        save(); render();
+    });
+
+    function addTask(milestone) {
+        const last = data.taken[data.taken.length - 1];
+        const t = { id: uid(), naam: milestone ? 'Mijlpaal' : 'Nieuwe taak', fase: last ? last.fase : 'voorbereiding', duur: milestone ? 0 : 5, mijlpaal: !!milestone, na: last ? last.id : '', start: fmtISO(toWorkday(today())), voortgang: 0, wie: '' };
+        data.taken.push(t); save(); render();
+        const inp = gantt.querySelector(`.g-row[data-id="${t.id}"] [data-f="naam"]`); if (inp) { inp.focus(); inp.select(); }
+    }
+    document.getElementById('zoomSeg').addEventListener('click', e => { const z = e.target.dataset.z; if (!z) return; data.zoom = +z; save(); render(); scrollToToday(true); });
+    function scrollToToday(soft) {
+        const R = render.R; if (!R) return;
+        const x = dayDiff(R.a, today()) * data.zoom;
+        if (x < 0 || x > R.days * data.zoom) { if (!soft) toast('Vandaag valt buiten de planning.'); return; }
+        gantt.scrollLeft = Math.max(0, x - (gantt.clientWidth - (+gantt.dataset.leftw || 0)) / 3);
+    }
+
+    // ---------- Fasen & budget (uit de begroting) ----------
+    function budgetPerFase() {
+        let b; try { b = JSON.parse(localStorage.getItem('bouwBudget')); } catch (e) {}
+        const out = {};
+        if (!b || !b.posten) return null;
+        const n = v => typeof v === 'number' ? v : (parseFloat(String(v || '').replace(/\./g, '').replace(',', '.')) || 0);
+        b.posten.forEach(p => { let s = 0, paid = 0; p.items.forEach(it => { s += n(it.aantal) * n(it.prijs) * (1 + n(it.btw) / 100); paid += n(it.betaald); }); const k = p.fase || 'overig'; out[k] = out[k] || { s: 0, paid: 0 }; out[k].s += s; out[k].paid += paid; });
+        return out;
+    }
+    function showFases() {
+        const eur = new Intl.NumberFormat('nl-NL', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
+        const B = budgetPerFase(), rows = {};
+        data.taken.forEach(t => { const s = S[t.id], r = rows[t.fase] = rows[t.fase] || { a: s.start, b: s.end, n: 0 }; if (s.start < r.a) r.a = s.start; if (s.end > r.b) r.b = s.end; r.n++; });
+        const keys = FASEN.map(f => f[0]).filter(k => rows[k] || (B && B[k]));
+        if (!keys.length) { document.getElementById('faseBody').innerHTML = '<p class="hint">Nog geen taken of begroting.</p>'; openModal('faseModal'); return; }
+        let tot = 0, totPaid = 0;
+        document.getElementById('faseBody').innerHTML = `
+            <p class="hint">Periode per fase uit de planning, bedragen uit 💶 Budget (zelfde browser). Zo zie je wanneer welk geld nodig is.</p>
+            <table class="fase-tbl"><thead><tr><th>Fase</th><th>Periode</th><th class="num">Taken</th><th class="num">Begroot</th><th class="num">Betaald</th></tr></thead><tbody>
+            ${keys.map(k => { const r = rows[k], b = B && B[k]; tot += b ? b.s : 0; totPaid += b ? b.paid : 0; return `<tr><td><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${faseInfo(k)[2]};margin-right:6px"></span>${faseInfo(k)[1]}</td><td>${r ? fmtShort(r.a) + ' – ' + fmtShort(r.b) : '<span class="hint">niet gepland</span>'}</td><td class="num">${r ? r.n : 0}</td><td class="num">${b ? eur.format(b.s) : '–'}</td><td class="num">${b ? eur.format(b.paid) : '–'}</td></tr>`; }).join('')}
+            </tbody><tfoot><tr><th colspan="3">Totaal</th><th class="num">${B ? eur.format(tot) : '–'}</th><th class="num">${B ? eur.format(totPaid) : '–'}</th></tr></tfoot></table>
+            ${B ? '' : '<p class="hint" style="margin-top:10px">Nog geen begroting gevonden. Maak er een op de pagina 💶 Budget; kies daar per post dezelfde fase.</p>'}`;
+        openModal('faseModal');
+    }
+
+    // ---------- Voorbeeldplanningen [naam, fase, duur, wie] — elke taak volgt op de vorige, tenzij 'p' (parallel met vorige) ----------
+    const TPL = {
+        verbouwing: [
+            ['Ontwerp en tekeningen', 'voorbereiding', 15], ['Offertes opvragen en kiezen', 'voorbereiding', 10], ['◆ Aannemer gekozen', 'voorbereiding', 0],
+            ['Sloopwerk', 'sloop', 5], ['Constructief werk (wand eruit, ligger)', 'ruwbouw', 5], ['Nieuwe binnenwanden', 'ruwbouw', 5],
+            ['Kozijnen plaatsen', 'kozijnen', 3, 'p'], ['Elektra aanleggen (ruw)', 'elektra', 5], ['Water en afvoer (ruw)', 'water', 4, 'p'],
+            ['Vloerverwarming + dekvloer', 'verwarming', 4], ['Dekvloer laten drogen', 'verwarming', 15], ['Stucwerk', 'afwerking', 8, 'p2'],
+            ['Badkamer tegelen en sanitair', 'badkamer', 10], ['Keuken plaatsen', 'keuken', 3], ['Elektra afmonteren', 'elektra', 2],
+            ['Vloer leggen', 'afwerking', 4], ['Schilderwerk', 'afwerking', 6], ['Schoonmaken', 'afwerking', 1], ['◆ Oplevering', 'overig', 0]
+        ],
+        aanbouw: [
+            ['Ontwerp en tekeningen', 'voorbereiding', 15], ['Omgevingsvergunning (wachttijd)', 'voorbereiding', 40], ['◆ Vergunning verleend', 'voorbereiding', 0],
+            ['Grondwerk en fundering', 'ruwbouw', 5], ['Uitharden fundering', 'ruwbouw', 7], ['Wanden opbouwen', 'ruwbouw', 8], ['Dak en dakbedekking', 'dak', 5],
+            ['Kozijnen en schuifpui', 'kozijnen', 3], ['◆ Wind- en waterdicht', 'ruwbouw', 0], ['Doorbraak achtergevel', 'ruwbouw', 3],
+            ['Elektra', 'elektra', 3], ['Vloerverwarming + dekvloer', 'verwarming', 3], ['Drogen dekvloer', 'verwarming', 15],
+            ['Stucwerk', 'afwerking', 4, 'p'], ['Vloer leggen', 'afwerking', 2], ['Schilderwerk', 'afwerking', 3], ['Tuin herstellen', 'buiten', 3], ['◆ Oplevering', 'overig', 0]
+        ],
+        badkamer: [
+            ['Sloopwerk badkamer', 'sloop', 2], ['Leidingwerk verleggen', 'water', 2], ['Elektra (spots, afzuiging)', 'elektra', 1, 'p'],
+            ['Wanden en vloer voorbereiden + kitten/waterdicht', 'badkamer', 2], ['Tegelen', 'badkamer', 5], ['Voegen en drogen', 'badkamer', 2],
+            ['Sanitair monteren', 'badkamer', 2], ['Afkitten en afmonteren', 'badkamer', 1], ['◆ Badkamer klaar', 'overig', 0]
+        ]
+    };
+    function loadTemplate(name) {
+        if (data.taken.length && !confirm('De huidige taken worden vervangen. Doorgaan?')) return;
+        const start = document.getElementById('tplStart').value || fmtISO(nextWorkday(today()));
+        const taken = [];
+        TPL[name].forEach(([naam, fase, duur, par], i) => {
+            const ms = duur === 0;
+            let na = taken.length ? taken[taken.length - 1].id : '';
+            if (par === 'p' && taken.length > 1) na = taken[taken.length - 1].na;          // tegelijk met de vorige taak
+            if (par === 'p2' && taken.length > 1) na = taken[taken.length - 2].id;          // tegelijk met de vorige, na die ervoor
+            taken.push({ id: uid(), naam: naam.replace('◆ ', ''), fase, duur, mijlpaal: ms, na, start, voortgang: 0, wie: '' });
+        });
+        data.taken = taken;
+        closeModal('tplModal'); save(); render(); scrollToToday(true);
+        toast('Voorbeeldplanning geladen. Pas duur en volgorde aan naar je eigen situatie.');
+    }
+
+    // ---------- Bestanden ----------
+    function download(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
+    const fileName = ext => ((data.project.naam || 'bouwplanning').replace(/[^\w\- ]+/g, '').trim() || 'bouwplanning') + ext;
+    function saveFile() { download(new Blob([JSON.stringify({ type: 'bouwplanning', ...data }, null, 1)], { type: 'application/json' }), fileName('.json')); }
+    function exportCSV() {
+        const q = s => `"${String(s ?? '').replace(/"/g, '""')}"`;
+        const rows = [['Nr', 'Taak', 'Fase', 'Start', 'Eind', 'Werkdagen', 'Na taak', 'Uitvoerder', 'Voortgang %', 'Notitie']];
+        data.taken.forEach((t, i) => rows.push([i + 1, q(t.naam), q(faseInfo(t.fase)[1]), fmtISO(S[t.id].start), fmtISO(S[t.id].end), t.duur, t.na ? data.taken.findIndex(o => o.id === t.na) + 1 : '', q(t.wie), t.voortgang || 0, q(t.notitie)]));
+        download(new Blob(['﻿' + rows.map(r => r.join(';')).join('\n')], { type: 'text/csv;charset=utf-8' }), fileName('.csv'));
+    }
+    function exportICS() {
+        if (!data.taken.length) { alert('Er zijn nog geen taken.'); return; }
+        const d8 = d => fmtISO(d).replace(/-/g, ''), escI = s => String(s || '').replace(/[\\;,]/g, m => '\\' + m).replace(/\n/g, '\\n');
+        const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
+        const ev = data.taken.map(t => ['BEGIN:VEVENT', `UID:${t.id}@bouwplanner`, `DTSTAMP:${stamp}`, `DTSTART;VALUE=DATE:${d8(S[t.id].start)}`, `DTEND;VALUE=DATE:${d8(addDays(S[t.id].end, 1))}`,
+            `SUMMARY:${escI((S[t.id].ms ? '◆ ' : '') + t.naam)}`, `DESCRIPTION:${escI(faseInfo(t.fase)[1] + (t.wie ? '\nUitvoerder: ' + t.wie : '') + (t.notitie ? '\n' + t.notitie : ''))}`, 'TRANSP:TRANSPARENT', 'END:VEVENT'].join('\r\n'));
+        download(new Blob([['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Bouwplanner//NL', `X-WR-CALNAME:${escI(data.project.naam || 'Bouwplanning')}`, ...ev, 'END:VCALENDAR'].join('\r\n')], { type: 'text/calendar' }), fileName('.ics'));
+    }
+    document.getElementById('fileIn').addEventListener('change', e => {
+        const f = e.target.files[0]; if (!f) return;
+        f.text().then(txt => { const o = JSON.parse(txt); if (!o.taken) throw 0; data = { project: o.project || { naam: '' }, zoom: o.zoom || 12, taken: o.taken }; save(); render(); toast('Planning geopend.'); })
+            .catch(() => alert('Dit bestand is geen planning van deze pagina.'));
+        e.target.value = '';
+    });
+    document.getElementById('tplStart').value = fmtISO(nextWorkday(today()));
+    window.addEventListener('storage', e => { if (e.key === KEY && e.newValue) { data = JSON.parse(e.newValue); render(); } });
+
+    render();
+    scrollToToday(true);
+</script>
+</body>
+</html>
