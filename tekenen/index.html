@@ -114,6 +114,22 @@
             inset: 0;
             background-color: #ffffff;
         }
+        /* Welkomstscherm bij een leeg project */
+        .welcome { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 20; pointer-events: none; padding: 20px; }
+        .welcome[hidden] { display: none; }
+        .welcome-card { pointer-events: auto; position: relative; background: var(--sidebar-bg); color: var(--text-main); border: 1px solid var(--border-color); border-radius: 14px; box-shadow: 0 18px 50px rgba(0,0,0,.35); padding: 24px 26px 18px; width: min(620px, 100%); max-height: 100%; overflow: auto; }
+        .welcome-card h2 { margin: 0 0 4px; color: var(--text-light); font-size: 20px; }
+        .welcome-card .sub { margin: 0 0 16px; font-size: 13px; opacity: .85; }
+        .welcome-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .welcome-opt { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left; padding: 14px; border-radius: 10px; border: 1px solid var(--border-color); background: var(--btn-bg); color: var(--text-light); cursor: pointer; font: inherit; }
+        .welcome-opt:hover { border-color: var(--accent); }
+        .welcome-opt b { font-size: 15px; }
+        .welcome-opt span { font-size: 12px; color: var(--text-main); line-height: 1.35; }
+        .welcome-rect { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 6px; font-size: 12px; color: var(--text-main); }
+        .welcome-rect input { width: 58px; padding: 4px 6px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--panel-bg); color: var(--text-light); }
+        .welcome-close { position: absolute; top: 10px; right: 12px; background: none; border: none; color: var(--text-main); font-size: 18px; cursor: pointer; }
+        .welcome-tips { margin: 14px 0 0; padding: 10px 12px; border-radius: 8px; background: var(--panel-bg); font-size: 12px; line-height: 1.5; }
+        @media (max-width: 640px) { .welcome-grid { grid-template-columns: 1fr; } }
         .canvas-viewport.drag-over::after {
             content: 'Laat los om de plattegrond te laden';
             position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
@@ -354,6 +370,7 @@
                 <button id="tool-window" onclick="switchTool('window')" title="Raam: trek een lijn over een muur (F)">🪟 Raam<span class="key">F</span></button>
                 <button id="tool-door" onclick="switchTool('door')" title="Deur: trek een lijn over een muur (D)">🚪 Deur<span class="key">D</span></button>
                 <button id="tool-railing" onclick="switchTool('railing')" title="Balkonhek: trek een lijn over een muur (H)">▥ Balkonhek<span class="key">H</span></button>
+                <button id="tool-erase" onclick="switchTool('erase')" title="Gum: sleep langs een muur om dat stuk weg te halen (doorgang), of klik op iets om het te wissen (E)">🧽 Gum<span class="key">E</span></button>
                 <button id="tool-stair" onclick="switchTool('stair')" title="Trap: sleep een rechthoek (T)">🪜 Trap<span class="key">T</span></button>
                 <button id="tool-room" onclick="switchTool('room')" title="Klik midden in een ruimte: de m² wordt uit de muren berekend (A)">📐 Ruimte (klik)<span class="key">A</span></button>
                 <button id="tool-measure" onclick="switchTool('measure')" title="Maatlijn trekken (L)">📏 Maatlijn<span class="key">L</span></button>
@@ -454,6 +471,17 @@
             <div class="input-group">
                 <label style="display:flex; align-items:center; gap:5px;"><input type="checkbox" id="snapObjectsCheck" checked> Object Snapping</label>
             </div>
+            <div class="input-group">
+                <label style="display:flex; align-items:center; gap:5px; margin-bottom:6px;"><input type="checkbox" id="autoStraight" checked> Symbolen vanzelf recht zetten (langs de muur)</label>
+                <label for="rotStep">Draaien in stappen van:</label>
+                <select id="rotStep" title="Geldt voor het draaihandvat en voor R. Houd Shift ingedrukt om toch vrij te draaien.">
+                    <option value="45">45° (aanbevolen)</option>
+                    <option value="90">90°</option>
+                    <option value="180">180°</option>
+                    <option value="15">15°</option>
+                    <option value="0">Vrij draaien</option>
+                </select>
+            </div>
         </div>
 
     </div>
@@ -461,6 +489,37 @@
     <div class="canvas-viewport" id="viewport">
         <div class="canvas-wrapper">
             <canvas id="cadCanvas"></canvas>
+        </div>
+        <div class="welcome" id="welcome" hidden>
+            <div class="welcome-card" role="dialog" aria-labelledby="welcomeTitle">
+                <button class="welcome-close" title="Sluiten" onclick="hideWelcome(true)">✕</button>
+                <h2 id="welcomeTitle">Hoe wil je beginnen?</h2>
+                <p class="sub" id="welcomeSub">Dit project is nog leeg. Alles wordt automatisch bewaard.</p>
+                <div class="welcome-grid">
+                    <button class="welcome-opt" id="wOptLoad" onclick="document.getElementById('fileLoader').click()">
+                        <b>🖼️ Plattegrond inladen</b>
+                        <span>Een plaatje van Funda, een foto of een scan. Daarna kun je de muren laten herkennen of eroverheen tekenen.</span>
+                    </button>
+                    <button class="welcome-opt" id="wOptDraw" onclick="welcomeDraw()">
+                        <b>🧱 Zelf tekenen</b>
+                        <span>Start met de muurtool. Klik en sleep om een muur te trekken, Shift = recht.</span>
+                    </button>
+                    <div class="welcome-opt" style="cursor:default">
+                        <b>📐 Begin met een rechthoek</b>
+                        <span>Vier buitenmuren in één keer, daarna verder tekenen.</span>
+                        <div class="welcome-rect">
+                            <input type="number" id="wRectW" value="8" min="1" step="0.1" aria-label="Breedte in meters"> ×
+                            <input type="number" id="wRectD" value="10" min="1" step="0.1" aria-label="Diepte in meters"> m
+                            <button class="btn-full" id="wOptRect" onclick="welcomeRect()">Maak</button>
+                        </div>
+                    </div>
+                    <button class="welcome-opt" id="wOptJson" onclick="document.getElementById('fileLoader').click()">
+                        <b>📂 Tekening openen</b>
+                        <span>Een eerder opgeslagen tekening (.json) uit deze editor.</span>
+                    </button>
+                </div>
+                <p class="welcome-tips">💡 Je kunt een plaatje ook <b>plakken</b> (Ctrl+V) of <b>slepen</b> op het tekenvlak. Met de <b>🧽 Gum</b> (E) haal je stukken muur weg of maak je een doorgang; met 🚪 Deur (D) en 🪟 Raam (F) trek je een lijn over een muur.</p>
+            </div>
         </div>
         <div class="status-bar" id="statusBar">
             Modus: SELECT | Zoomniveau: 100% | Scroll = Pannen | Ctrl+Scroll = Zoomen
@@ -502,6 +561,7 @@
                 <button onclick="changeOrder('front')">⬆ Naar voren</button>
                 <button onclick="changeOrder('back')">⬇ Naar achteren</button>
                 <button onclick="rotateSelected()" title="R">↻ Draaien</button>
+                <button onclick="straightenSelected()" title="Zet scheve symbolen recht langs de muur">📐 Rechtzetten</button>
                 <button onclick="flipSelected()" title="M">⇋ Spiegelen</button>
                 <button onclick="toggleLock()">🔏 Vastzetten</button>
                 <button id="deleteObject" class="danger-btn">🗑️ Verwijder</button>
@@ -565,10 +625,15 @@
             </div>
             <div class="layer-pane stack" data-layer="elektra">
                 <div class="pane-sub">Symbolen</div>
-                <button class="stamp-btn" onclick="addSymbol('wcd')">🔌 Wandcontactdoos (WCD)</button>
+                <button class="stamp-btn" onclick="addSymbol('wcd')">🔌 Wandcontactdoos (randaarde)</button>
                 <button class="stamp-btn" onclick="addSymbol('wcd-dubbel')">🔌🔌 WCD dubbel</button>
-                <button class="stamp-btn" onclick="addSymbol('schakelaar')">🎛️ Schakelaar (enkel)</button>
-                <button class="stamp-btn" onclick="addSymbol('lichtpunt')">💡 Centraal / lichtpunt</button>
+                <button class="stamp-btn" onclick="addSymbol('wcd-buiten')">🌧️ WCD spatwaterdicht (IP44)</button>
+                <button class="stamp-btn" onclick="addSymbol('perilex')">🍳 Perilex / kookgroep</button>
+                <button class="stamp-btn" onclick="addSymbol('schakelaar')">🎛️ Schakelaar enkelpolig</button>
+                <button class="stamp-btn" onclick="addSymbol('wisselschakelaar')">🔀 Wisselschakelaar</button>
+                <button class="stamp-btn" onclick="addSymbol('dimmer')">🔆 Dimmer</button>
+                <button class="stamp-btn" onclick="addSymbol('lichtpunt')">💡 Lichtpunt (plafond)</button>
+                <button class="stamp-btn" onclick="addSymbol('wandlichtpunt')">💡 Wandlichtpunt</button>
                 <button class="stamp-btn" onclick="addSymbol('rookmelder')">🚨 Rookmelder</button>
                 <button class="stamp-btn" onclick="addSymbol('lasdoos')">🟡 Lasdoos</button>
                 <button class="stamp-btn" onclick="addSymbol('groepenkast')">⚡ Meterkast / groepenkast</button>
@@ -577,7 +642,9 @@
             </div>
             <div class="layer-pane stack" data-layer="water">
                 <div class="pane-sub">Symbolen</div>
-                <button class="stamp-btn" onclick="addSymbol('waterpunt')">🚰 Wateraansluiting</button>
+                <button class="stamp-btn" onclick="addSymbol('waterpunt')">🚰 Tappunt koud</button>
+                <button class="stamp-btn" onclick="addSymbol('waterpunt-warm')">🚰 Tappunt warm</button>
+                <button class="stamp-btn" onclick="addSymbol('vloerput')">🕳️ Vloerput / afvoer</button>
                 <div class="pane-sub">Leidingen (lijn trekken)</div>
                 <button class="pipe-btn stamp-btn" data-pipe="koudwater" onclick="switchTool('pipe-koudwater')">💧 Koud water (blauw)</button>
                 <button class="pipe-btn stamp-btn" data-pipe="warmwater" onclick="switchTool('pipe-warmwater')">🔥 Warm water (rood)</button>
@@ -586,13 +653,17 @@
             <div class="layer-pane stack" data-layer="verwarming">
                 <div class="pane-sub">Symbolen</div>
                 <button class="stamp-btn" onclick="addSymbol('radiator')">♨️ Radiator</button>
-                <button class="stamp-btn" onclick="addSymbol('warmtepomp')">📦 Warmtepomp / CV</button>
+                <button class="stamp-btn" onclick="addSymbol('thermostaat')">🌡️ Thermostaat</button>
+                <button class="stamp-btn" onclick="addSymbol('warmtepomp')">📦 Warmtepomp</button>
+                <button class="stamp-btn" onclick="addSymbol('cvketel')">🔥 CV-ketel</button>
+                <button class="stamp-btn" onclick="addSymbol('mv-ventiel')">🌬️ Ventilatie afzuigpunt (MV)</button>
                 <div class="pane-sub">Leidingen (lijn trekken)</div>
                 <button class="pipe-btn stamp-btn" data-pipe="vloerverwarming" onclick="switchTool('pipe-vloerverwarming')">🌀 Vloerverwarming (oranje)</button>
             </div>
             <div class="layer-pane stack" data-layer="data">
                 <div class="pane-sub">Symbolen</div>
                 <button class="stamp-btn" onclick="addSymbol('rj45')">🌐 Data (RJ45)</button>
+                <button class="stamp-btn" onclick="addSymbol('tv')">📺 TV / coax</button>
                 <button class="stamp-btn" onclick="addSymbol('wifi')">📡 WiFi access point</button>
                 <button class="stamp-btn" onclick="addSymbol('serverkast')">🗄️ Serverkast / IT</button>
                 <div class="pane-sub">Leidingen (lijn trekken)</div>
@@ -896,11 +967,85 @@
         return !!(a && a.isEditing);
     }
 
-    // Roteer selectie 90 graden (sneltoets R)
-    function rotateSelected() {
+    // Draaistap (45/90/180/15 of 0 = vrij), bewaard in de browser
+    const rotStepEl = document.getElementById('rotStep');
+    rotStepEl.value = localStorage.getItem('cadRotStep') || '45';
+    if (!rotStepEl.value) rotStepEl.value = '45';
+    rotStepEl.addEventListener('change', () => localStorage.setItem('cadRotStep', rotStepEl.value));
+    const rotStep = () => parseInt(rotStepEl.value) || 0;
+    const snapDeg = (deg, step) => step ? ((Math.round(deg / step) * step) % 360 + 360) % 360 : deg;
+    // Draaihandvat: vastklikken op de gekozen stap (Shift = vrij)
+    canvas.on('object:rotating', e => {
+        const o = e.target, step = rotStep();
+        if (step && !(e.e && e.e.shiftKey)) o.rotate(snapDeg(o.angle || 0, step));
+        statusBar.innerText = `Hoek: ${Math.round(o.angle || 0)}°` + (step ? ` | stappen van ${step}° (Shift = vrij)` : '');
+    });
+
+    // ---------- Symbolen vanzelf recht zetten ----------
+    // Installatiesymbolen hebben hun muurkant aan de bovenkant
+    const WALL_ICONS = new Set(['wcd', 'wcd-dubbel', 'wcd-buiten', 'perilex', 'schakelaar', 'wisselschakelaar', 'dimmer', 'wandlichtpunt',
+        'waterpunt', 'waterpunt-warm', 'radiator', 'thermostaat', 'rj45', 'tv', 'groepenkast']);
+    const autoStraightEl = document.getElementById('autoStraight');
+    autoStraightEl.checked = localStorage.getItem('cadAutoStraight') !== '0';
+    autoStraightEl.addEventListener('change', () => localStorage.setItem('cadAutoStraight', autoStraightEl.checked ? '1' : '0'));
+    function nearestWall(p, reach) {
+        let best = null;
+        canvas.getObjects().forEach(w => {
+            if (!isWall(w) || w.visible === false) return;
+            const [a, b] = lineEndpoints(w), d = distToSeg(p, a, b) - (w.strokeWidth || 0) / 2;
+            if (d < reach && (!best || d < best.d)) best = { w, d, a, b };
+        });
+        return best;
+    }
+    // Zet een symbool recht: langs de dichtstbijzijnde muur (of het papier), in stappen van de draaistap
+    function straighten(o, force, orient) {
+        if (!o || o.type !== 'group' || o.cadType !== 'symbol' || isOpening(o) || o.lockRotation) return false;
+        const step = rotStep() || (force ? 90 : 0);
+        if (!step) return false;
+        const c = o.getCenterPoint();
+        const nw = nearestWall(c, 0.6 * getScale());
+        const base = nw ? wallFrame(nw.w).deg : 0;
+        let target = o.angle || 0;
+        if (nw && orient !== false && WALL_ICONS.has(o.symbolType)) {
+            // muurkant (bovenkant) naar de muur draaien
+            const dx = nw.b.x - nw.a.x, dy = nw.b.y - nw.a.y, l2 = dx * dx + dy * dy || 1;
+            const t = Math.max(0, Math.min(1, ((c.x - nw.a.x) * dx + (c.y - nw.a.y) * dy) / l2));
+            const vx = nw.a.x + t * dx - c.x, vy = nw.a.y + t * dy - c.y;
+            if (Math.hypot(vx, vy) > 1) target = Math.atan2(vx, -vy) * 180 / Math.PI;
+        }
+        const snapped = ((base + Math.round((target - base) / step) * step) % 360 + 360) % 360;
+        if (Math.abs(((snapped - (o.angle || 0)) % 360 + 540) % 360 - 180) < 0.01) return false;
+        o.rotate(snapped);
+        o.setCoords();
+        return true;
+    }
+    canvas.on('object:modified', e => {
+        if (!autoStraightEl.checked || (e.e && e.e.shiftKey)) return;
+        const t = e.target;
+        const list = t && t.type === 'activeSelection' ? [] : [t];
+        const orient = !(e.transform && e.transform.action === 'rotate'); // na zelf draaien niet terugdraaien naar de muur
+        if (list.some(o => straighten(o, false, orient))) canvas.requestRenderAll();
+    });
+    // Knop: geselecteerde symbolen (ook oude, scheve) in één keer recht zetten
+    function straightenSelected() {
+        const a = canvas.getActiveObject();
+        if (!a) { statusBar.innerText = 'Selecteer eerst een of meer symbolen.'; return; }
+        const list = a.type === 'activeSelection' ? a.getObjects() : [a];
+        if (a.type === 'activeSelection') canvas.discardActiveObject();
+        const n = list.filter(o => straighten(o, true)).length;
+        if (a.type === 'activeSelection') canvas.setActiveObject(new fabric.ActiveSelection(list, { canvas }));
+        canvas.requestRenderAll();
+        if (n) saveState();
+        statusBar.innerText = n ? `${n} symbool${n > 1 ? 'en' : ''} recht gezet.` : 'Alles stond al recht.';
+    }
+
+    // Roteer selectie met de gekozen stap (sneltoets R, Shift+R = andersom)
+    function rotateSelected(back) {
         const a = canvas.getActiveObject();
         if (!a || a.lockRotation) return;
-        a.rotate(((a.angle || 0) + 90) % 360);
+        const step = rotStep() || 90;
+        a.rotate(snapDeg((a.angle || 0) + (back ? -step : step), step));
+        statusBar.innerText = `Gedraaid naar ${Math.round(a.angle)}°. R = verder draaien, Shift+R = terug.`;
         a.setCoords();
         canvas.requestRenderAll();
         saveState();
@@ -1401,6 +1546,92 @@
         return best;
     }
 
+    // ---------- Gum: stukken muur weghalen (doorgang maken) of losse objecten wissen ----------
+    const isLockedObj = o => {
+        const st = o.layer && layerState.layers[o.layer];
+        return !!st && (st.l || (layerState.lockOthers && o.layer !== layerState.active));
+    };
+    // Haal het stuk tussen s1 en s2 (langs de muur, in pixels) uit een muur
+    function cutWall(w, s1, s2) {
+        const f = wallFrame(w), t = w.strokeWidth || 0;
+        s1 = Math.max(0, Math.min(s1, s2)); s2 = Math.min(f.L, Math.max(s1, s2));
+        if (s2 - s1 < 2) return null;
+        const along = o => { const c = o.getCenterPoint(); return (c.x - f.a.x) * f.u.x + (c.y - f.a.y) * f.u.y; };
+        const hosted = canvas.getObjects().filter(o => isOpening(o) && o.hostUid === w.uid);
+        const gone = hosted.filter(o => { const d = along(o); return d > s1 && d < s2; });
+        // Muren hebben vierkante uiteinden (half de dikte extra): het nieuwe einde precies op de rand van de doorgang leggen
+        const at = d => ({ x: f.a.x + f.u.x * d, y: f.a.y + f.u.y * d });
+        const pieces = [];
+        if (s1 - t / 2 > t * 0.25) pieces.push([f.a, at(s1 - t / 2)]);
+        if (f.L - s2 - t / 2 > t * 0.25) pieces.push([at(s2 + t / 2), f.b]);
+        isUndoing = true;
+        gone.forEach(o => canvas.remove(o));
+        if (!pieces.length) canvas.remove(w);
+        else {
+            setWallPts(w, pieces[0][0], pieces[0][1]);
+            if (pieces[1]) {
+                const nw = new fabric.Line([pieces[1][0].x, pieces[1][0].y, pieces[1][1].x, pieces[1][1].y], {
+                    stroke: w.stroke, fill: w.fill, strokeWidth: w.strokeWidth, strokeLineCap: w.strokeLineCap, opacity: w.opacity,
+                    strokeDashArray: w.strokeDashArray, originX: 'center', originY: 'center', cadType: 'wall', symbolType: 'wall', uid: newUid(), layer: w.layer
+                });
+                if (w.__baseOpacity !== undefined) nw.__baseOpacity = w.__baseOpacity;
+                canvas.add(nw);
+            }
+            hosted.filter(o => !gone.includes(o)).forEach(attachOpening);
+        }
+        isUndoing = false;
+        return { cm: Math.round((s2 - s1) / getScale() * 100), removed: !pieces.length, openings: gone.length };
+    }
+    // Afstand van een punt tot een lijnstuk
+    function distToSeg(p, a, b) {
+        const dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy || 1;
+        const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2));
+        return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy);
+    }
+    // Bovenste object onder de muis (geen muren), voor wissen met één klik
+    function objectAt(p) {
+        const tol = 6 / canvas.getZoom(), objs = canvas.getObjects();
+        for (let i = objs.length - 1; i >= 0; i--) {
+            const o = objs[i];
+            if (!isLayerObj(o) || o.visible === false || isWall(o) || isLockedObj(o)) continue;
+            if (o.type === 'line') { const [a, b] = lineEndpoints(o); if (distToSeg(p, a, b) <= (o.strokeWidth || 1) / 2 + tol) return o; continue; }
+            o.setCoords();
+            if (o.containsPoint(new fabric.Point(p.x, p.y), null, true, true)) return o;
+        }
+        return null;
+    }
+    function eraseStroke(l) {
+        const p1 = { x: l.x1, y: l.y1 }, p2 = { x: l.x2, y: l.y2 };
+        const len = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+        updateStatus();
+        // Klik: één object wissen (eerst symbolen/ramen/deuren, dan een muur)
+        if (len < 3) {
+            const o = objectAt(p1);
+            const sw = o ? null : snapToWall(p1.x, p1.y);
+            const target = o || (sw && !isLockedObj(sw.wall) ? sw.wall : null);
+            if (!target) { statusBar.innerText = 'Gum: klik op iets om het te wissen, of sleep langs een muur om er een stuk uit te halen.'; return; }
+            isUndoing = true;
+            if (isWall(target) && target.uid) canvas.getObjects().filter(x => isOpening(x) && x.hostUid === target.uid).forEach(x => canvas.remove(x));
+            canvas.remove(target);
+            isUndoing = false;
+            canvas.discardActiveObject();
+            saveState();
+            statusBar.innerText = `${isWall(target) ? 'Muur' : (SYMBOL_LABELS[target.symbolType] || 'Object')} gewist. Ctrl+Z = terug.`;
+            return;
+        }
+        // Slepen langs een muur: dat stuk eruit halen
+        let sw = l.hostWall || snapToWall(p1.x, p1.y) || snapToWall(p2.x, p2.y);
+        if (!sw || isLockedObj(sw.wall)) { statusBar.innerText = 'Gum: begin op een muur en sleep erlangs om een stuk weg te halen.'; return; }
+        const w = sw.wall, f = wallFrame(w);
+        const s = p => (p.x - f.a.x) * f.u.x + (p.y - f.a.y) * f.u.y;
+        const r = cutWall(w, s(p1), s(p2));
+        if (!r) return;
+        canvas.discardActiveObject();
+        saveState();
+        statusBar.innerText = r.removed ? 'Hele muur weggegumd. Ctrl+Z = terug.'
+            : `Doorgang van ${r.cm} cm gemaakt${r.openings ? ` (${r.openings} raam/deur mee weg)` : ''}. Ctrl+Z = terug.`;
+    }
+
     // Raam, deur of balkonhek langs een lijn van A naar B, met de dikte van de muur
     function placeLocal(els, cx, cy, deg, props) {
         const g = new fabric.Group(els, props);
@@ -1436,7 +1667,7 @@
         els.push(new fabric.Line([-h, -t / 2, -h, t / 2], { stroke: INK, strokeWidth: 1.5 }));
         els.push(new fabric.Line([h, -t / 2, h, t / 2], { stroke: INK, strokeWidth: 1.5 }));
         els.push(new fabric.Line([-h, -t / 2, -h, -t / 2 - L], { stroke: INK, strokeWidth: 3 }));
-        els.push(new fabric.Path(`M ${h} ${-t / 2} A ${L} ${L} 0 0 0 ${-h} ${-t / 2 - L}`, { fill: '', stroke: INK, strokeWidth: 1, strokeDashArray: [5, 4] }));
+        els.push(new fabric.Path(`M ${h} ${-t / 2} A ${L} ${L} 0 0 0 ${-h} ${-t / 2 - L}`, { fill: '', stroke: INK, strokeWidth: 0.8 }));
         return placeLocal(els, cx, cy, deg, { cadType: 'symbol', symbolType: 'deur' });
     }
 
@@ -1591,7 +1822,7 @@
         if ((e.key === 'm' || e.key === 'M') && !e.ctrlKey && !e.metaKey) flipSelected(e.shiftKey);
         // Rotereren met R
         if ((e.key === 'r' || e.key === 'R') && !e.ctrlKey && !e.metaKey) {
-            rotateSelected();
+            rotateSelected(e.shiftKey);
         }
         // Ctrl+Z (of Cmd+Z op Mac)
         if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')) {
@@ -1606,7 +1837,7 @@
             }
         }
         // Gereedschap kiezen met één letter
-        const TOOL_KEYS = { v: 'select', w: 'wall', f: 'window', d: 'door', h: 'railing', t: 'stair', a: 'room', l: 'measure' };
+        const TOOL_KEYS = { v: 'select', w: 'wall', f: 'window', d: 'door', h: 'railing', t: 'stair', a: 'room', l: 'measure', e: 'erase' };
         if (!e.ctrlKey && !e.metaKey && !e.altKey && TOOL_KEYS[e.key] && !isDrawingLine) switchTool(TOOL_KEYS[e.key]);
         // Groeperen / Degroeperen (Ctrl+G / Ctrl+Shift+G)
         if ((e.ctrlKey || e.metaKey) && (e.key === 'g' || e.key === 'G')) {
@@ -1791,7 +2022,7 @@
         }
 
         // RECHTE LIJNEN, LEIDINGEN & MAATLIJN MODUS
-        const isOpeningTool = ['window', 'door', 'railing'].includes(currentTool);
+        const isOpeningTool = ['window', 'door', 'railing', 'erase'].includes(currentTool);
         if (currentTool === 'line' || currentTool === 'wall' || currentTool.startsWith('pipe-') || currentTool === 'measure' || isOpeningTool) {
             isDrawingLine = true;
             
@@ -1815,6 +2046,7 @@
             // Definieer specifieke eigenschappen per leidingtype
             let lineCap = 'round';
             if (currentTool === 'measure') { strokeColor = '#1a1a1a'; strokeWidth = 1; }
+            else if (currentTool === 'erase') { strokeColor = '#e0304e'; strokeWidth = Math.max(6, wallPx() * 0.6); strokeDash = [8, 5]; lineOpacity = 0.75; }
             else if (isOpeningTool) { strokeColor = '#2a6df4'; strokeWidth = 2; strokeDash = [6, 4]; }
             else if (currentTool === 'wall') { strokeColor = document.getElementById('wallType').value; strokeWidth = wallPx(); lineCap = 'square'; }
             else if (currentTool === 'pipe-electra') { strokeColor = '#fbdf11'; strokeWidth = 5; }
@@ -1996,6 +2228,14 @@
             return;
         }
 
+        if (isDrawingLine && currentTool === 'erase') {
+            isDrawingLine = false;
+            const l = activeLine; activeLine = null;
+            isUndoing = true; if (l) canvas.remove(l); isUndoing = false;
+            if (l) eraseStroke(l);
+            canvas.requestRenderAll();
+            return;
+        }
         if (isDrawingLine) {
             isDrawingLine = false;
             // Verwijder per ongeluk geklikte objecten zonder afmeting
@@ -2136,6 +2376,8 @@
     function switchTool(toolName) {
         if (toolName !== 'area' && areaLines.length) cancelArea();
         currentTool = toolName;
+        const wEl = document.getElementById('welcome');
+        if (toolName !== 'select' && wEl && !wEl.hidden) hideWelcome(true);
         
         // Deactiveer alle actieve buttons in de zijbalk
         document.querySelectorAll('.sidebar button').forEach(btn => btn.classList.remove('active'));
@@ -2193,9 +2435,11 @@
 
     // 3. Symbolen
     const SYMBOL_LABELS = {
-        wcd: 'Wandcontactdoos', 'wcd-dubbel': 'Wandcontactdoos dubbel', schakelaar: 'Schakelaar', lichtpunt: 'Lichtpunt',
+        wcd: 'Wandcontactdoos met randaarde', 'wcd-dubbel': 'Wandcontactdoos dubbel', 'wcd-buiten': 'WCD spatwaterdicht (IP44)', perilex: 'Perilex / kookgroep',
+        schakelaar: 'Schakelaar enkelpolig', wisselschakelaar: 'Wisselschakelaar', dimmer: 'Dimmer', lichtpunt: 'Lichtpunt (plafond)', wandlichtpunt: 'Wandlichtpunt',
+        'waterpunt-warm': 'Tappunt warm water', vloerput: 'Vloerput / afvoer', thermostaat: 'Thermostaat', cvketel: 'CV-ketel', 'mv-ventiel': 'Ventilatie afzuigpunt (MV)', tv: 'TV / coax-aansluiting',
         rookmelder: 'Rookmelder', lasdoos: 'Lasdoos', groepenkast: 'Meterkast / groepenkast',
-        waterpunt: 'Wateraansluiting', radiator: 'Radiator', warmtepomp: 'Warmtepomp / CV',
+        waterpunt: 'Tappunt koud water', radiator: 'Radiator', warmtepomp: 'Warmtepomp',
         rj45: 'Data (RJ45)', wifi: 'WiFi access point', serverkast: 'Serverkast',
         deur: 'Deur', 'deur-dubbel': 'Dubbele deur', kolom: 'Kolom', berging: 'Berging / kast', entree: 'Entree', spoelbak: 'Keukenkast met spoelbak', kookplaat: 'Keukenkast met kookplaat', keukenkast: 'Keukenkast', noordpijl: 'Noordpijl', hek: 'Balkonhek', maat: 'Maatlijn', schuifdeur: 'Schuifdeur', raam: 'Raam', trap: 'Trap', 'trap-kwart': 'Kwarttrap', wenteltrap: 'Wenteltrap',
         toilet: 'Toilet', wastafel: 'Wastafel', douche: 'Douche', bad: 'Bad', aanrecht: 'Aanrecht',
@@ -2218,84 +2462,121 @@
         const line = (x1, y1, x2, y2, extra) => new fabric.Line([m(x1), m(y1), m(x2), m(y2)], Object.assign({ stroke: INK, strokeWidth: 1.5 }, extra));
         const ell = (rx, ry, x, y, extra) => new fabric.Ellipse(st(Object.assign({ rx: m(rx), ry: m(ry), left: m(x || 0), top: m(y || 0) }, extra)));
         const txt = (t, size, x, y, extra) => new fabric.Text(t, Object.assign({ fontSize: m(size), fill: INK, originX: 'center', originY: 'center', left: m(x || 0), top: m(y || 0), fontFamily: 'Segoe UI, Arial' }, extra));
-        const arc = (r, extra) => new fabric.Path(`M ${m(r)} 0 A ${m(r)} ${m(r)} 0 0 0 0 ${-m(r)}`, Object.assign({ fill: '', stroke: INK, strokeWidth: 1, strokeDashArray: [4, 3] }, extra));
+        // Draaicirkel van een deur: dunne doorgetrokken lijn (NEN-EN-ISO 7519)
+        const arc = (r, extra) => new fabric.Path(`M ${m(r)} 0 A ${m(r)} ${m(r)} 0 0 0 0 ${-m(r)}`, Object.assign({ fill: '', stroke: INK, strokeWidth: 0.8 }, extra));
+        // Hulpjes voor installatiesymbolen (in pixels)
+        const iline = (x1, y1, x2, y2, c, w) => new fabric.Line([x1, y1, x2, y2], { stroke: c, strokeWidth: w || 2, strokeLineCap: 'round' });
+        const icirc = (r, c, extra) => new fabric.Circle(Object.assign({ radius: r, fill: 'transparent', stroke: c, strokeWidth: 2, originX: 'center', originY: 'center', left: 0, top: 0 }, extra));
+        const ilbl = (t, c, x, y, size, extra) => new fabric.Text(t, Object.assign({ fontSize: size || 11, fill: c, originX: 'center', originY: 'center', left: x, top: y, fontWeight: 'bold', fontFamily: 'Segoe UI, Arial' }, extra));
+        // Wandcontactdoos met randaarde: halve cirkel, randaardestreep en aansluiting naar de muur
+        const elWcd = c => [
+            new fabric.Path('M -10 -4 A 10 10 0 0 0 10 -4', { fill: '', stroke: c, strokeWidth: 2 }),
+            iline(-12, -4, 12, -4, c), iline(0, -4, 0, -14, c)];
 
         switch (type) {
             // ---------- Installatie (pictogrammen) ----------
-            case 'wcd': {
-                const c = '#009e85';
-                return { icon: true, els: [
-                    new fabric.Circle({ radius: 12, fill: 'transparent', stroke: c, strokeWidth: 2, originX: 'center', originY: 'center' }),
-                    new fabric.Line([0, -6, 22, -6], { stroke: c, strokeWidth: 2 }),
-                    new fabric.Line([0, 6, 22, 6], { stroke: c, strokeWidth: 2 })] };
+            // Installatiesymbolen volgens NEN 5152 / IEC 60617 (elektra) en NEN-ISO 4067 (water, verwarming).
+            // De muurkant ligt steeds aan de BOVENKANT van het symbool: draai met R zodat hij tegen de muur valt.
+            case 'wcd': case 'wcd-dubbel': case 'wcd-buiten': case 'perilex': {
+                const c = '#009e85', els = elWcd(c);
+                if (type === 'wcd-dubbel') els.push(ilbl('2', c, 16, 2));
+                if (type === 'wcd-buiten') els.push(ilbl('IP44', c, 22, 2, 8));
+                if (type === 'perilex') els.push(ilbl('3~', c, 18, 2));
+                return { icon: true, els };
             }
-            case 'wcd-dubbel': {
-                const c = '#009e85';
-                return { icon: true, els: [
-                    new fabric.Circle({ radius: 12, fill: 'transparent', stroke: c, strokeWidth: 2, left: -10, top: 0, originX: 'center', originY: 'center' }),
-                    new fabric.Circle({ radius: 12, fill: 'transparent', stroke: c, strokeWidth: 2, left: 10, top: 0, originX: 'center', originY: 'center' }),
-                    new fabric.Line([-10, -6, 25, -6], { stroke: c, strokeWidth: 2 }),
-                    new fabric.Line([-10, 6, 25, 6], { stroke: c, strokeWidth: 2 })] };
+            case 'schakelaar': case 'wisselschakelaar': case 'dimmer': {
+                const c = '#c000c0', S = Math.SQRT1_2, L = 18, k = 5;
+                const els = [icirc(3.5, c, { fill: '#ffffff' })];
+                const arm = dir => { // arm vanaf het rondje onder 45°, met een dwarsstreepje aan het eind
+                    const ex = dir * L * S, ey = -dir * L * S;
+                    els.push(iline(dir * 3.5 * S, -dir * 3.5 * S, ex, ey, c));
+                    els.push(iline(ex, ey, ex + dir * k * S, ey + dir * k * S, c));
+                };
+                arm(1);
+                if (type === 'wisselschakelaar') arm(-1);
+                if (type === 'dimmer') { els.push(iline(-2, 10, 14, -6, c, 1.5)); els.push(new fabric.Triangle({ width: 6, height: 6, fill: c, angle: 45, left: 14, top: -6, originX: 'center', originY: 'center' })); }
+                return { icon: true, els };
             }
-            case 'schakelaar': {
-                const c = '#c000c0';
-                return { icon: true, els: [
-                    new fabric.Circle({ radius: 10, fill: 'transparent', stroke: c, strokeWidth: 2, originX: 'center', originY: 'center' }),
-                    new fabric.Line([0, 0, 18, -18], { stroke: c, strokeWidth: 2 }),
-                    new fabric.Line([18, -18, 24, -12], { stroke: c, strokeWidth: 2 })] };
-            }
-            case 'lichtpunt': {
-                const c = '#c99a00';
-                return { icon: true, els: [
-                    new fabric.Circle({ radius: 14, fill: 'transparent', stroke: c, strokeWidth: 2, originX: 'center', originY: 'center' }),
-                    new fabric.Line([-10, -10, 10, 10], { stroke: c, strokeWidth: 2, originX: 'center', originY: 'center' }),
-                    new fabric.Line([-10, 10, 10, -10], { stroke: c, strokeWidth: 2, originX: 'center', originY: 'center' })] };
+            case 'lichtpunt': case 'wandlichtpunt': {
+                const c = '#c99a00', r = 10, d = r * Math.SQRT1_2;
+                const els = [icirc(r, c), iline(-d, -d, d, d, c), iline(-d, d, d, -d, c)];
+                if (type === 'wandlichtpunt') els.push(iline(0, -r, 0, -r - 8, c), iline(-8, -r - 8, 8, -r - 8, c, 3));
+                return { icon: true, els };
             }
             case 'rookmelder': {
                 const c = '#e0304e';
                 return { icon: true, els: [
-                    new fabric.Rect({ width: 26, height: 26, fill: 'transparent', stroke: c, strokeWidth: 2, originX: 'center', originY: 'center' }),
-                    new fabric.Text('RM', { fontSize: 12, fill: c, originX: 'center', originY: 'center', fontWeight: 'bold' })] };
+                    new fabric.Rect({ width: 24, height: 24, fill: '#ffffff', stroke: c, strokeWidth: 2, originX: 'center', originY: 'center' }),
+                    ilbl('RM', c, 0, 0, 10)] };
             }
-            case 'lasdoos':
-                return { icon: true, els: [new fabric.Circle({ radius: 6, fill: '#e6c200', stroke: '#a08700', strokeWidth: 1, originX: 'center', originY: 'center' })] };
+            case 'lasdoos': {
+                const c = '#c99a00';
+                return { icon: true, els: [icirc(6, c, { fill: '#ffffff' }), icirc(2.2, c, { fill: c })] };
+            }
             case 'groepenkast': {
+                // Verdeelinrichting: rechthoek, halve diagonaal gevuld
                 const c = '#c99a00';
                 return { icon: true, els: [
-                    new fabric.Rect({ width: 40, height: 26, fill: '#fff8d6', stroke: c, strokeWidth: 2, originX: 'center', originY: 'center' }),
-                    new fabric.Path('M 3 -10 L -5 2 L 1 2 L -3 11 L 7 -2 L 1 -2 Z', { fill: c, stroke: c, strokeWidth: 1, originX: 'center', originY: 'center' })] };
+                    new fabric.Rect({ width: 38, height: 22, fill: '#ffffff', stroke: c, strokeWidth: 2, originX: 'center', originY: 'center' }),
+                    new fabric.Polygon([{ x: -19, y: 11 }, { x: 19, y: -11 }, { x: 19, y: 11 }], { fill: c, stroke: c, strokeWidth: 1, originX: 'center', originY: 'center', left: 0, top: 0 })] };
             }
-            case 'waterpunt': {
-                const c = '#0090c0';
+            case 'waterpunt': case 'waterpunt-warm': {
+                // Tappunt: afsluiter (strikje) met uitloop, aansluiting naar de muur
+                const c = type === 'waterpunt' ? '#0090c0' : '#d03030';
                 return { icon: true, els: [
-                    new fabric.Circle({ radius: 12, fill: 'transparent', stroke: c, strokeWidth: 2, originX: 'center', originY: 'center' }),
-                    new fabric.Circle({ radius: 5, fill: c, originX: 'center', originY: 'center' })] };
+                    iline(0, -14, 0, -4, c),
+                    new fabric.Polygon([{ x: -9, y: -4 }, { x: 9, y: 4 }, { x: 9, y: -4 }, { x: -9, y: 4 }], { fill: '#ffffff', stroke: c, strokeWidth: 2, originX: 'center', originY: 'center', left: 0, top: 0 }),
+                    new fabric.Path('M 9 0 L 15 0 L 15 7', { fill: '', stroke: c, strokeWidth: 2 }),
+                    ilbl(type === 'waterpunt' ? 'K' : 'W', c, -14, 8, 9)] };
+            }
+            case 'vloerput': {
+                const c = '#666666';
+                return { icon: true, els: [
+                    new fabric.Rect({ width: 22, height: 22, fill: '#ffffff', stroke: c, strokeWidth: 2, originX: 'center', originY: 'center' }),
+                    icirc(7, c), iline(-5, -5, 5, 5, c, 1.2), iline(-5, 5, 5, -5, c, 1.2)] };
             }
             case 'radiator': {
                 const c = '#b03030';
-                const els = [new fabric.Rect({ width: 45, height: 14, fill: 'transparent', stroke: c, strokeWidth: 2, originX: 'center', originY: 'center' })];
-                [-15, -5, 5, 15].forEach(x => els.push(new fabric.Line([x, -7, x, 7], { stroke: c, strokeWidth: 1 })));
+                const els = [new fabric.Rect({ width: 44, height: 12, fill: '#ffffff', stroke: c, strokeWidth: 2, originX: 'center', originY: 'center' })];
+                [-14, -7, 0, 7, 14].forEach(x => els.push(iline(x, -6, x, 6, c, 1)));
+                // thermostatische radiatorkraan
+                els.push(new fabric.Polygon([{ x: 22, y: -4 }, { x: 30, y: 4 }, { x: 30, y: -4 }, { x: 22, y: 4 }], { fill: '#ffffff', stroke: c, strokeWidth: 1.5, originX: 'center', originY: 'center', left: 26, top: 0 }));
                 return { icon: true, els };
             }
-            case 'warmtepomp': {
+            case 'thermostaat': {
+                const c = '#b03030';
+                return { icon: true, els: [icirc(11, c, { fill: '#ffffff' }), ilbl('T', c, 0, 0, 12)] };
+            }
+            case 'warmtepomp': case 'cvketel': {
                 const c = '#3d8b2f';
                 return { icon: true, els: [
-                    new fabric.Rect({ width: 35, height: 35, fill: '#eef7ea', stroke: c, strokeWidth: 2, originX: 'center', originY: 'center' }),
-                    new fabric.Text('WP', { fontSize: 14, fill: c, originX: 'center', originY: 'center', fontWeight: 'bold' })] };
+                    new fabric.Rect({ width: 34, height: 34, fill: '#ffffff', stroke: c, strokeWidth: 2, originX: 'center', originY: 'center' }),
+                    iline(-17, 17, 17, -17, c, 1),
+                    ilbl(type === 'cvketel' ? 'CV' : 'WP', c, 0, 0, 12, { backgroundColor: '#ffffff' })] };
             }
-            case 'rj45': {
+            case 'mv-ventiel': {
+                // Afzuigventiel mechanische ventilatie: rondje met pijl naar buiten
+                const c = '#3d8b2f';
+                return { icon: true, els: [
+                    icirc(10, c, { fill: '#ffffff' }), iline(0, 6, 0, -16, c),
+                    new fabric.Triangle({ width: 9, height: 8, fill: c, left: 0, top: -18, originX: 'center', originY: 'center' }),
+                    ilbl('MV', c, 0, 18, 8)] };
+            }
+            case 'rj45': case 'tv': {
+                // Telecommunicatie-aansluitpunt (IEC 60617): balk tegen de muur met een open kastje eronder
                 const c = '#6a3cc8';
                 return { icon: true, els: [
-                    new fabric.Triangle({ width: 26, height: 22, fill: 'transparent', stroke: c, strokeWidth: 2, originX: 'center', originY: 'center' }),
-                    new fabric.Text('D', { fontSize: 11, fill: c, originX: 'center', originY: 'center', top: 3, fontWeight: 'bold' })] };
+                    iline(0, -14, 0, -5, c), iline(-12, -5, 12, -5, c),
+                    new fabric.Polyline([{ x: -8, y: -5 }, { x: -8, y: 8 }, { x: 8, y: 8 }, { x: 8, y: -5 }], { fill: '', stroke: c, strokeWidth: 2 }),
+                    ilbl(type === 'tv' ? 'TV' : 'D', c, 0, 2, type === 'tv' ? 8 : 10)] };
             }
             case 'wifi': {
+                // Access point met antennesymbool
                 const c = '#0070c0';
                 return { icon: true, els: [
-                    new fabric.Circle({ radius: 12, fill: 'transparent', stroke: c, strokeWidth: 2, originX: 'center', originY: 'center' }),
-                    new fabric.Text('AP', { fontSize: 10, fill: c, originX: 'center', originY: 'center', fontWeight: 'bold' }),
-                    new fabric.Path('M -9 -16 Q 0 -24 9 -16', { fill: '', stroke: c, strokeWidth: 2 }),
-                    new fabric.Path('M -15 -20 Q 0 -33 15 -20', { fill: '', stroke: c, strokeWidth: 2 })] };
+                    new fabric.Rect({ width: 26, height: 16, fill: '#ffffff', stroke: c, strokeWidth: 2, originX: 'center', originY: 'center', top: 4 }),
+                    ilbl('AP', c, 0, 4, 9),
+                    iline(0, -4, 0, -20, c), iline(0, -12, -7, -20, c), iline(0, -12, 7, -20, c)] };
             }
 
             // ---------- Bouwkundig (ware grootte) ----------
@@ -2312,8 +2593,8 @@
                     line(-w, 0, w, 0, { stroke: '#999', strokeWidth: 1 }),
                     line(-w, 0, -w, -w, { strokeWidth: 3 }),
                     line(w, 0, w, -w, { strokeWidth: 3 }),
-                    new fabric.Path(`M ${m(0)} 0 A ${m(w)} ${m(w)} 0 0 0 ${-m(w)} ${-m(w)}`, { fill: '', stroke: INK, strokeWidth: 1, strokeDashArray: [4, 3] }),
-                    new fabric.Path(`M ${m(0)} 0 A ${m(w)} ${m(w)} 0 0 1 ${m(w)} ${-m(w)}`, { fill: '', stroke: INK, strokeWidth: 1, strokeDashArray: [4, 3] })] };
+                    new fabric.Path(`M ${m(0)} 0 A ${m(w)} ${m(w)} 0 0 0 ${-m(w)} ${-m(w)}`, { fill: '', stroke: INK, strokeWidth: 0.8 }),
+                    new fabric.Path(`M ${m(0)} 0 A ${m(w)} ${m(w)} 0 0 1 ${m(w)} ${-m(w)}`, { fill: '', stroke: INK, strokeWidth: 0.8 })] };
             }
             case 'schuifdeur': {
                 return { els: [
@@ -2333,6 +2614,7 @@
                 const w = 0.9, L = 3.0, n = 14, els = [rect(w, L, 0, 0, { fill: '#ffffff' })];
                 for (let i = 1; i < n; i++) els.push(line(-w / 2, -L / 2 + i * L / n, w / 2, -L / 2 + i * L / n, { strokeWidth: 1 }));
                 els.push(line(0, L / 2 - 0.15, 0, -L / 2 + 0.3, { strokeWidth: 1.5 }));
+                els.push(new fabric.Circle(st({ radius: m(0.06), left: 0, top: m(L / 2 - 0.15), fill: '#ffffff', strokeWidth: 1.5 })));
                 els.push(new fabric.Triangle({ width: m(0.2), height: m(0.25), fill: INK, left: m(0), top: m(-L / 2 + 0.25), originX: 'center', originY: 'center' }));
                 els.push(txt('OP', 0.18, 0.2, L / 2 - 0.3));
                 return { els };
@@ -2346,6 +2628,7 @@
                 for (let i = 1; i < n1; i++) els.push(line(0, B + i * run1 / n1, B, B + i * run1 / n1, { strokeWidth: 1 }));
                 for (let i = 1; i < n2; i++) els.push(line(B + i * run2 / n2, 0, B + i * run2 / n2, B, { strokeWidth: 1 }));
                 [[0, B * 0.5], [0, 0], [B * 0.5, 0]].forEach(([px, py]) => els.push(line(B, B, px, py, { strokeWidth: 1 })));
+                els.push(new fabric.Circle(st({ radius: m(0.06), left: m(B / 2), top: m(B + run1 - 0.15), fill: '#ffffff', strokeWidth: 1.5 })));
                 els.push(new fabric.Polyline([{ x: m(B / 2), y: m(B + run1 - 0.15) }, { x: m(B / 2), y: m(B / 2) }, { x: m(B + run2 - 0.2), y: m(B / 2) }], { fill: '', stroke: INK, strokeWidth: 1.5 }));
                 els.push(new fabric.Triangle({ width: m(0.2), height: m(0.22), fill: INK, angle: 90, left: m(B + run2 - 0.12), top: m(B / 2), originX: 'center', originY: 'center' }));
                 return { els };
@@ -2358,6 +2641,7 @@
                 }
                 els.push(new fabric.Path(`M ${m(0.5)} 0 A ${m(0.5)} ${m(0.5)} 0 1 1 0 ${-m(0.5)}`, { fill: '', stroke: INK, strokeWidth: 1.5 }));
                 els.push(new fabric.Triangle({ width: m(0.14), height: m(0.16), fill: INK, angle: 90, left: m(0.07), top: -m(0.5), originX: 'center', originY: 'center' }));
+                els.push(new fabric.Circle(st({ radius: m(0.05), left: m(0.5), top: 0, fill: '#ffffff', strokeWidth: 1.2 })));
                 return { els };
             }
             case 'kolom':
@@ -2480,10 +2764,12 @@
         if (vertical) {
             const cx = x + w / 2;
             els.push(new fabric.Line([cx, y + h - L / n / 2, cx, y + head], { stroke: INK, strokeWidth: 1.5 }));
+            els.push(new fabric.Circle({ left: cx, top: y + h - L / n / 2, radius: head * 0.22, fill: '#ffffff', stroke: INK, strokeWidth: 1.5, originX: 'center', originY: 'center' }));
             els.push(new fabric.Triangle({ left: cx, top: y + head / 2, width: head, height: head, fill: INK, originX: 'center', originY: 'center' }));
         } else {
             const cy = y + h / 2;
             els.push(new fabric.Line([x + L / n / 2, cy, x + w - head, cy], { stroke: INK, strokeWidth: 1.5 }));
+            els.push(new fabric.Circle({ left: x + L / n / 2, top: cy, radius: head * 0.22, fill: '#ffffff', stroke: INK, strokeWidth: 1.5, originX: 'center', originY: 'center' }));
             els.push(new fabric.Triangle({ left: x + w - head / 2, top: cy, width: head, height: head, fill: INK, angle: 90, originX: 'center', originY: 'center' }));
         }
         const g = new fabric.Group(els, { cadType: 'symbol', symbolType: 'trap', selectable: false, evented: false });
@@ -3093,10 +3379,10 @@
     const SYMBOL_LAYER = {};
     [['bouw', 'wall raam deur hek trap deur-dubbel schuifdeur kolom berging entree trap-kwart wenteltrap'],
      ['inrichting', 'toilet wastafel douche bad aanrecht spoelbak kookplaat keukenkast koelkast wasmachine bed bed1 bank eettafel bureau kast'],
-     ['elektra', 'wcd wcd-dubbel schakelaar lichtpunt rookmelder lasdoos groepenkast pipe-electra'],
-     ['water', 'waterpunt pipe-koudwater pipe-warmwater pipe-afvoer'],
-     ['verwarming', 'radiator warmtepomp pipe-vloerverwarming'],
-     ['data', 'rj45 wifi serverkast pipe-kabelgoot'],
+     ['elektra', 'wcd wcd-dubbel wcd-buiten perilex schakelaar wisselschakelaar dimmer lichtpunt wandlichtpunt rookmelder lasdoos groepenkast pipe-electra'],
+     ['water', 'waterpunt waterpunt-warm vloerput pipe-koudwater pipe-warmwater pipe-afvoer'],
+     ['verwarming', 'radiator thermostaat warmtepomp cvketel mv-ventiel pipe-vloerverwarming'],
+     ['data', 'rj45 tv wifi serverkast pipe-kabelgoot'],
      ['maten', 'ruimte maat titelblok schaalstok noordpijl']
     ].forEach(([l, list]) => list.split(' ').forEach(t => SYMBOL_LAYER[t] = l));
     let layerState = { active: 'bouw', dim: false, lockOthers: false, layers: {} };
@@ -3421,6 +3707,56 @@
         if (canvas.getObjects().length || bgImage) zoomToDrawing();
         canvas.renderAll();
         updateStatus();
+        maybeShowWelcome();
+    }
+
+    // ---------- Welkomstscherm bij een leeg project ----------
+    const welcomeEl = document.getElementById('welcome');
+    const drawingIsEmpty = () => !bgImage && !canvas.getObjects().some(isLayerObj);
+    function welcomeKey() { return 'cadWelcomeWeg:' + (localStorage.getItem('bouwActiefProject') || '-'); }
+    async function maybeShowWelcome() {
+        if (!drawingIsEmpty() || sessionStorage.getItem(welcomeKey())) return;
+        welcomeEl.hidden = false;
+        try {
+            const id = localStorage.getItem('bouwActiefProject');
+            const list = window.bouwProjects ? await window.bouwProjects.list() : [];
+            const p = list.find(x => x.id === id);
+            if (p && p.naam) document.getElementById('welcomeTitle').textContent = `Hoe wil je beginnen aan “${p.naam}”?`;
+        } catch (e) { /* projectnaam is optioneel */ }
+    }
+    function hideWelcome(remember) {
+        welcomeEl.hidden = true;
+        if (remember) sessionStorage.setItem(welcomeKey(), '1');
+    }
+    // Verdwijnt vanzelf zodra er iets getekend of ingeladen is
+    canvas.on('after:render', () => { if (!welcomeEl.hidden && !drawingIsEmpty()) hideWelcome(false); });
+    function welcomeDraw() {
+        hideWelcome(true);
+        switchTool('wall');
+        statusBar.innerText = 'Muurtool: klik en sleep om een muur te trekken. Shift = recht, Esc = stoppen.';
+    }
+    function welcomeRect() {
+        const W = parseFloat(String(document.getElementById('wRectW').value).replace(',', '.'));
+        const D = parseFloat(String(document.getElementById('wRectD').value).replace(',', '.'));
+        if (!(W > 0.5 && D > 0.5)) { alert('Vul een breedte en diepte in meters in (bijvoorbeeld 8 en 10).'); return; }
+        const sc = getScale(), t = wallPx(), c = viewCenter();
+        const hx = (W * sc - t) / 2, hy = (D * sc - t) / 2;
+        const P = [[-hx, -hy], [hx, -hy], [hx, hy], [-hx, hy]].map(([x, y]) => ({ x: c.x + x, y: c.y + y }));
+        const color = document.getElementById('wallType').value;
+        isUndoing = true;
+        P.forEach((p, i) => {
+            const q = P[(i + 1) % 4];
+            canvas.add(new fabric.Line([p.x, p.y, q.x, q.y], {
+                stroke: color, fill: color, strokeWidth: t, strokeLineCap: 'square', originX: 'center', originY: 'center',
+                cadType: 'wall', symbolType: 'wall', uid: newUid(), layer: 'bouw'
+            }));
+        });
+        isUndoing = false;
+        hideWelcome(true);
+        switchTool('select');
+        saveState();
+        zoomToDrawing();
+        statusBar.innerText = `Rechthoek van ${W} × ${D} m getekend (buitenmaat). Teken nu binnenmuren met W, of klik met 📐 Ruimte (A) in de ruimte voor de m².`;
     }
     // ---------- Panelen inklappen, symbolen zoeken, selectiepaneel ----------
     const FOLD_DEFAULT = ['Raster (Grid)', 'Uitlijnen (Meerdere objecten)', 'Eigen Stempels'];
