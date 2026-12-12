@@ -114,6 +114,20 @@
             inset: 0;
             background-color: #ffffff;
         }
+        /* Balk met vervolgstappen na het inladen van een plattegrond */
+        .bg-bar { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 15; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: center;
+            width: max-content; max-width: calc(100% - 20px); padding: 7px 10px; border-radius: 12px; background: var(--sidebar-bg); color: var(--text-main); border: 1px solid var(--border-color); box-shadow: 0 8px 24px rgba(0,0,0,.25); font-size: 13px; }
+        .bg-bar[hidden], .bg-bar [hidden] { display: none !important; }
+        .bg-bar button { padding: 6px 10px; border-radius: 8px; border: 1px solid var(--border-color); background: var(--btn-bg); color: var(--text-light); cursor: pointer; font: inherit; white-space: nowrap; }
+        .bg-bar button:hover { border-color: var(--accent); }
+        .bg-bar button.main { background: var(--accent); color: #1a1b26; font-weight: bold; border-color: var(--accent); }
+        .bg-bar button.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+        .bg-bar .step { font-size: 12px; opacity: .85; }
+        .bg-bar .ok { color: var(--success); }
+        .bg-bar label { display: flex; align-items: center; gap: 4px; font-size: 12px; }
+        .bg-bar .x { border: none; background: none; padding: 4px 6px; }
+        .wall-move { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+        .wall-move input { width: 64px; }
         /* Welkomstscherm bij een leeg project */
         .welcome { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 20; pointer-events: none; padding: 20px; }
         .welcome[hidden] { display: none; }
@@ -371,6 +385,7 @@
                 <button id="tool-door" onclick="switchTool('door')" title="Deur: trek een lijn over een muur (D)">🚪 Deur<span class="key">D</span></button>
                 <button id="tool-railing" onclick="switchTool('railing')" title="Balkonhek: trek een lijn over een muur (H)">▥ Balkonhek<span class="key">H</span></button>
                 <button id="tool-erase" onclick="switchTool('erase')" title="Gum: sleep langs een muur om dat stuk weg te halen (doorgang), of klik op iets om het te wissen (E)">🧽 Gum<span class="key">E</span></button>
+                <button id="tool-bgerase" onclick="switchTool('bgerase')" title="Gum op het plaatje: maakt de ingeladen plattegrond wit waar je overheen gaat (B)">🖌️ Gum plaatje<span class="key">B</span></button>
                 <button id="tool-stair" onclick="switchTool('stair')" title="Trap: sleep een rechthoek (T)">🪜 Trap<span class="key">T</span></button>
                 <button id="tool-room" onclick="switchTool('room')" title="Klik midden in een ruimte: de m² wordt uit de muren berekend (A)">📐 Ruimte (klik)<span class="key">A</span></button>
                 <button id="tool-measure" onclick="switchTool('measure')" title="Maatlijn trekken (L)">📏 Maatlijn<span class="key">L</span></button>
@@ -490,6 +505,15 @@
         <div class="canvas-wrapper">
             <canvas id="cadCanvas"></canvas>
         </div>
+        <div class="bg-bar" id="bgBar" hidden>
+            <span class="step" id="bgBarScale"></span>
+            <button id="bgBarCal" onclick="switchTool('calibrate')" title="Trek een lijn over een bekende maat op het plaatje">📐 Schaal instellen</button>
+            <button id="bgBarConvert" class="main" onclick="convertToDrawing()" title="Muren en ramen herkennen en er een bouwtekening van maken">✨ Muren herkennen en omzetten</button>
+            <button id="bgBarCompare" onclick="toggleCompare()" title="Het originele plaatje half doorzichtig onder je tekening tonen">👁 Vergelijk met origineel</button>
+            <button id="bgBarErase" onclick="switchTool(currentTool === 'bgerase' ? 'select' : 'bgerase')" title="Wit maken op het plaatje zelf, bijvoorbeeld meubels of tekst (B)">🖌️ Gum op plaatje</button>
+            <label id="bgBarBrush" hidden>Grootte <input type="range" id="bgBrushSize" min="5" max="150" value="40" oninput="document.getElementById('bgBrushVal').innerText=this.value; updateBgBrush()"> <span id="bgBrushVal">40</span> cm</label>
+            <button class="x" title="Balk sluiten" onclick="hideBgBar()">✕</button>
+        </div>
         <div class="welcome" id="welcome" hidden>
             <div class="welcome-card" role="dialog" aria-labelledby="welcomeTitle">
                 <button class="welcome-close" title="Sluiten" onclick="hideWelcome(true)">✕</button>
@@ -565,6 +589,19 @@
                 <button onclick="flipSelected()" title="M">⇋ Spiegelen</button>
                 <button onclick="toggleLock()">🔏 Vastzetten</button>
                 <button id="deleteObject" class="danger-btn">🗑️ Verwijder</button>
+            </div>
+            <div class="input-group" id="wallMovePanel" style="margin-top:10px; margin-bottom:0; display:none">
+                <label for="wallMoveCm">Muur verschuiven (cm):</label>
+                <div class="wall-move">
+                    <input type="number" id="wallMoveCm" value="10" step="1" min="1">
+                    <button id="wallMoveA" onclick="moveWallBy(-1)">⬆</button>
+                    <button id="wallMoveB" onclick="moveWallBy(1)">⬇</button>
+                </div>
+                <label for="wallLenCm" style="margin-top:6px">Lengte muur (cm):</label>
+                <div class="wall-move">
+                    <input type="number" id="wallLenCm" step="1" min="1">
+                    <button onclick="setWallLength()" title="Muur langer of korter maken vanaf het midden">Toepassen</button>
+                </div>
             </div>
             <div class="input-group" style="margin-top:10px; margin-bottom:0">
                 <label for="objLayerSelect">Op laag:</label>
@@ -893,6 +930,7 @@
     }
 
     function undo() {
+        if (currentTool === 'bgerase' && bgUndo.length) { undoBgErase(); return; }
         if (historyStack.length > 1) {
             historyStack.pop(); // Verwijder de huidige stap
             const previousState = historyStack[historyStack.length - 1];
@@ -1609,7 +1647,7 @@
             const o = objectAt(p1);
             const sw = o ? null : snapToWall(p1.x, p1.y);
             const target = o || (sw && !isLockedObj(sw.wall) ? sw.wall : null);
-            if (!target) { statusBar.innerText = 'Gum: klik op iets om het te wissen, of sleep langs een muur om er een stuk uit te halen.'; return; }
+            if (!target) { statusBar.innerText = 'Gum: klik op iets om het te wissen, of sleep langs een muur om er een stuk uit te halen.' + (bgImage && bgImage.visible ? ' Wil je iets op het plaatje zelf weghalen? Gebruik 🖌️ Gum plaatje (B).' : ''); return; }
             isUndoing = true;
             if (isWall(target) && target.uid) canvas.getObjects().filter(x => isOpening(x) && x.hostUid === target.uid).forEach(x => canvas.remove(x));
             canvas.remove(target);
@@ -1621,7 +1659,7 @@
         }
         // Slepen langs een muur: dat stuk eruit halen
         let sw = l.hostWall || snapToWall(p1.x, p1.y) || snapToWall(p2.x, p2.y);
-        if (!sw || isLockedObj(sw.wall)) { statusBar.innerText = 'Gum: begin op een muur en sleep erlangs om een stuk weg te halen.'; return; }
+        if (!sw || isLockedObj(sw.wall)) { statusBar.innerText = 'Gum: begin op een muur en sleep erlangs om een stuk weg te halen.' + (bgImage && bgImage.visible ? ' Staan de muren alleen op het plaatje? Klik eerst ✨ Muren herkennen en omzetten, of gebruik 🖌️ Gum plaatje (B).' : ''); return; }
         const w = sw.wall, f = wallFrame(w);
         const s = p => (p.x - f.a.x) * f.u.x + (p.y - f.a.y) * f.u.y;
         const r = cutWall(w, s(p1), s(p2));
@@ -1837,7 +1875,7 @@
             }
         }
         // Gereedschap kiezen met één letter
-        const TOOL_KEYS = { v: 'select', w: 'wall', f: 'window', d: 'door', h: 'railing', t: 'stair', a: 'room', l: 'measure', e: 'erase' };
+        const TOOL_KEYS = { v: 'select', w: 'wall', f: 'window', d: 'door', h: 'railing', t: 'stair', a: 'room', l: 'measure', e: 'erase', b: 'bgerase' };
         if (!e.ctrlKey && !e.metaKey && !e.altKey && TOOL_KEYS[e.key] && !isDrawingLine) switchTool(TOOL_KEYS[e.key]);
         // Groeperen / Degroeperen (Ctrl+G / Ctrl+Shift+G)
         if ((e.ctrlKey || e.metaKey) && (e.key === 'g' || e.key === 'G')) {
@@ -2217,11 +2255,13 @@
             
             if (distPx > 10) {
                 let meters = prompt("Hoeveel meter is deze getrokken lijn in werkelijkheid?", "1.0");
-                if (meters && !isNaN(parseFloat(meters))) {
+                if (meters) meters = String(meters).replace(',', '.');
+                if (meters && !isNaN(parseFloat(meters)) && parseFloat(meters) > 0) {
                     let pxPerMeter = distPx / parseFloat(meters);
                     document.getElementById('scaleInput').value = Math.round(pxPerMeter * 10) / 10;
                     saveState();
                     alert(`Schaal ingesteld op ${Math.round(pxPerMeter)} pixels per meter. Muren en symbolen krijgen nu de juiste grootte.`);
+                    if (bgImage) showBgBar();
                 }
             }
             switchTool('select');
@@ -2376,6 +2416,7 @@
     function switchTool(toolName) {
         if (toolName !== 'area' && areaLines.length) cancelArea();
         currentTool = toolName;
+        if (typeof bgToolChanged === 'function') bgToolChanged(toolName);
         const wEl = document.getElementById('welcome');
         if (toolName !== 'select' && wEl && !wEl.hidden) hideWelcome(true);
         
@@ -2937,7 +2978,9 @@
             document.getElementById('bgLayerCheck').checked = true;
             zoomToRect(0, 0, img.width, img.height);
             persistBg();
-            statusBar.innerText = 'Plattegrond geladen. Stap 2: stel de schaal in met een bekende maat.';
+            bgEraseCanvas = null; bgUndo = [];
+            showBgBar();
+            statusBar.innerText = 'Plattegrond geladen. Stel de schaal in (📐) en klik daarna op ✨ Muren herkennen en omzetten. Of teken/gum er zelf overheen.';
         });
     }
 
@@ -3314,7 +3357,8 @@
             saveState();
             zoomToDrawing();
             const nWin = canvas.getObjects().filter(o => o.symbolType === 'raam').length;
-            statusBar.innerText = `Klaar: ${walls.length} muren, ${nWin} ramen en maatvoering. Teken nu deuren (🚪) en ruimtes (📐). Achtergrond weer zien? Vink 'Achtergrond' aan bij Lagen.`;
+            statusBar.innerText = `Klaar: ${walls.length} muren, ${nWin} ramen en maatvoering. Gum (E) om muren weg te halen, 🚪 D / 🪟 F voor deuren en ramen. 👁 Vergelijk = origineel eronder.`;
+            showBgBar();
         };
         if (canvas.getObjects().some(isWall)) run(); else detectWalls(() => run());
     }
@@ -3708,6 +3752,165 @@
         canvas.renderAll();
         updateStatus();
         maybeShowWelcome();
+        if (bgImage && !canvas.getObjects().some(isWall)) showBgBar();
+    }
+
+    // ---------- Balk na het inladen van een plattegrond ----------
+    var bgBarClosed = false, compareOn = false;
+    function showBgBar() { bgBarClosed = false; updateBgBar(); }
+    function hideBgBar() { bgBarClosed = true; document.getElementById('bgBar').hidden = true; if (currentTool === 'bgerase') switchTool('select'); }
+    function updateBgBar() {
+        const bar = document.getElementById('bgBar');
+        if (!bar) return;
+        if (!bgImage || bgBarClosed) { bar.hidden = true; return; }
+        bar.hidden = false;
+        const hasWalls = canvas.getObjects().some(isWall);
+        const scaled = getScale() !== 100;
+        document.getElementById('bgBarScale').innerHTML = scaled ? `<span class="ok">✓</span> Schaal: 1 m = ${Math.round(getScale())} px` : '① Schaal nog niet ingesteld';
+        document.getElementById('bgBarCal').hidden = hasWalls && scaled;
+        document.getElementById('bgBarConvert').hidden = hasWalls;
+        document.getElementById('bgBarCompare').hidden = !hasWalls;
+        document.getElementById('bgBarCompare').classList.toggle('on', compareOn);
+        document.getElementById('bgBarCompare').textContent = compareOn ? '👁 Origineel verbergen' : '👁 Vergelijk met origineel';
+        document.getElementById('bgBarErase').classList.toggle('on', currentTool === 'bgerase');
+        document.getElementById('bgBarBrush').hidden = currentTool !== 'bgerase';
+    }
+    // Het originele plaatje half doorzichtig onder de tekening tonen
+    var bgBarTimer = null;
+    ['object:added', 'object:removed'].forEach(ev => canvas.on(ev, e => {
+        if (!isWall(e.target)) return;
+        clearTimeout(bgBarTimer); bgBarTimer = setTimeout(updateBgBar, 50);
+    }));
+    function toggleCompare() {
+        if (!bgImage) return;
+        compareOn = !(compareOn && bgImage.visible);
+        bgImage.visible = compareOn;
+        if (compareOn) bgImage.opacity = 0.35;
+        document.getElementById('bgLayerCheck').checked = compareOn;
+        document.getElementById('bgOpacity').value = Math.round(bgImage.opacity * 100);
+        document.getElementById('bgOpVal').innerText = Math.round(bgImage.opacity * 100);
+        canvas.requestRenderAll(); persistBg(); updateBgBar();
+        statusBar.innerText = compareOn ? 'Origineel staat eronder: kijk waar een muur mist of te veel is. Gum (E) om weg te halen, Muur (W) om aan te vullen.' : 'Origineel verborgen.';
+    }
+
+    // ---------- Gum op het plaatje (maakt de achtergrond wit) ----------
+    var bgEraseCanvas = null, bgUndo = [], bgErasing = false, bgLast = null, bgBrush = null;
+    const bgBrushPx = () => (parseInt(document.getElementById('bgBrushSize').value) || 40) / 100 * getScale();
+    function bgToolChanged(tool) {
+        if (tool === 'bgerase') {
+            if (!bgImage) { setTimeout(() => { alert('Laad eerst een plattegrond in. De gum op het plaatje werkt alleen op een ingeladen afbeelding.'); switchTool('select'); }, 0); return; }
+            if (!bgImage.visible) { bgImage.visible = true; document.getElementById('bgLayerCheck').checked = true; }
+            if (bgImage.opacity < 0.5) { bgImage.opacity = 0.8; document.getElementById('bgOpacity').value = 80; document.getElementById('bgOpVal').innerText = 80; }
+            bgBarClosed = false;
+            setTimeout(() => { statusBar.innerText = 'Gum op plaatje: sleep over wat weg moet (meubels, tekst). Grootte instellen in de balk bovenaan. Ctrl+Z = terug.'; }, 0);
+        } else if (bgBrush) { canvas.remove(bgBrush); bgBrush = null; }
+        setTimeout(updateBgBar, 0);
+    }
+    function updateBgBrush() { if (bgBrush) { bgBrush.set({ radius: bgBrushPx() / 2 }); canvas.requestRenderAll(); } }
+    function bgPrepare() {
+        if (!bgEraseCanvas || bgImage.getElement() !== bgEraseCanvas) {
+            const el = bgImage.getElement();
+            const c = document.createElement('canvas');
+            c.width = el.naturalWidth || el.width; c.height = el.naturalHeight || el.height;
+            c.getContext('2d').drawImage(el, 0, 0);
+            const keep = { left: bgImage.left, top: bgImage.top, scaleX: bgImage.scaleX, scaleY: bgImage.scaleY };
+            bgImage.setElement(c);
+            bgImage.set(keep);
+            bgImage.objectCaching = false;
+            bgEraseCanvas = c;
+        }
+        bgUndo.push(bgEraseCanvas.toDataURL('image/png'));
+        if (bgUndo.length > 20) bgUndo.shift();
+    }
+    function bgPaint(p) {
+        const sx = bgImage.scaleX || 1, sy = bgImage.scaleY || 1;
+        const q = { x: (p.x - bgImage.left) / sx, y: (p.y - bgImage.top) / sy };
+        const ctx = bgEraseCanvas.getContext('2d');
+        ctx.strokeStyle = ctx.fillStyle = '#ffffff';
+        ctx.lineWidth = bgBrushPx() / sx; ctx.lineCap = ctx.lineJoin = 'round';
+        ctx.beginPath();
+        if (bgLast) { ctx.moveTo(bgLast.x, bgLast.y); ctx.lineTo(q.x, q.y); ctx.stroke(); }
+        else { ctx.arc(q.x, q.y, ctx.lineWidth / 2, 0, Math.PI * 2); ctx.fill(); }
+        bgLast = q;
+        bgImage.dirty = true;
+        canvas.requestRenderAll();
+    }
+    function undoBgErase() {
+        const src = bgUndo.pop();
+        const img = new Image();
+        img.onload = () => {
+            const ctx = bgEraseCanvas.getContext('2d');
+            ctx.clearRect(0, 0, bgEraseCanvas.width, bgEraseCanvas.height); ctx.drawImage(img, 0, 0);
+            bgImage.dirty = true; canvas.requestRenderAll(); persistBg();
+            statusBar.innerText = 'Laatste gumstreek op het plaatje teruggezet.';
+        };
+        img.src = src;
+    }
+    canvas.on('mouse:down', o => {
+        if (currentTool !== 'bgerase' || !bgImage || spacePressed || (o.e && o.e.button !== 0)) return;
+        bgPrepare(); bgErasing = true; bgLast = null;
+        bgPaint(canvas.getPointer(o.e));
+    });
+    canvas.on('mouse:move', o => {
+        if (currentTool !== 'bgerase' || !bgImage) return;
+        const p = canvas.getPointer(o.e);
+        if (!bgBrush) {
+            bgBrush = new fabric.Circle({ radius: bgBrushPx() / 2, fill: 'rgba(255,255,255,0.35)', stroke: '#e0304e', strokeWidth: 1.5 / canvas.getZoom(), strokeDashArray: [4, 3],
+                originX: 'center', originY: 'center', selectable: false, evented: false, excludeFromExport: true });
+            isUndoing = true; canvas.add(bgBrush); isUndoing = false;
+        }
+        bgBrush.set({ left: p.x, top: p.y }); bgBrush.setCoords();
+        if (bgErasing) bgPaint(p); else canvas.requestRenderAll();
+    });
+    canvas.on('mouse:up', () => {
+        if (!bgErasing) return;
+        bgErasing = false; bgLast = null;
+        persistBg();
+    });
+
+    // ---------- Muur verschuiven en lengte aanpassen met maten ----------
+    function wallMoveDirs(w) {
+        const f = wallFrame(w), n = f.n;
+        const horizontalish = Math.abs(f.u.x) >= Math.abs(f.u.y);
+        // richting -1 = omhoog/links, +1 = omlaag/rechts
+        const sgn = horizontalish ? (n.y < 0 ? -1 : 1) : (n.x < 0 ? -1 : 1);
+        return { f, horizontalish, nFor: dir => ({ x: n.x * dir * sgn, y: n.y * dir * sgn }) };
+    }
+    function updateWallMovePanel() {
+        const a = canvas.getActiveObject(), panel = document.getElementById('wallMovePanel');
+        if (!panel) return;
+        const ok = isWall(a);
+        panel.style.display = ok ? '' : 'none';
+        if (!ok) return;
+        const d = wallMoveDirs(a);
+        document.getElementById('wallMoveA').textContent = d.horizontalish ? '⬆ Omhoog' : '⬅ Links';
+        document.getElementById('wallMoveB').textContent = d.horizontalish ? '⬇ Omlaag' : '➡ Rechts';
+        document.getElementById('wallLenCm').value = Math.round(d.f.L / getScale() * 100);
+    }
+    function moveWallBy(dir) {
+        const w = canvas.getActiveObject();
+        if (!isWall(w)) return;
+        const cm = parseFloat(String(document.getElementById('wallMoveCm').value).replace(',', '.'));
+        if (!(cm > 0)) { alert('Vul een aantal centimeters in.'); return; }
+        moveWallPerp(w, wallMoveDirs(w).nFor(dir), cm / 100 * getScale());
+        w.setCoords();
+        saveState();
+        drawDistOverlays(w);
+        updateWallMovePanel();
+        statusBar.innerText = `Muur ${cm} cm verschoven; aansluitende muren zijn meegegaan.`;
+    }
+    function setWallLength() {
+        const w = canvas.getActiveObject();
+        if (!isWall(w)) return;
+        const cm = parseFloat(String(document.getElementById('wallLenCm').value).replace(',', '.'));
+        if (!(cm > 0)) { alert('Vul een lengte in centimeters in.'); return; }
+        const f = wallFrame(w), L = cm / 100 * getScale(), mid = { x: (f.a.x + f.b.x) / 2, y: (f.a.y + f.b.y) / 2 };
+        setWallPts(w, { x: mid.x - f.u.x * L / 2, y: mid.y - f.u.y * L / 2 }, { x: mid.x + f.u.x * L / 2, y: mid.y + f.u.y * L / 2 });
+        updateAttached(w);
+        canvas.requestRenderAll();
+        saveState();
+        drawDistOverlays(w);
+        statusBar.innerText = `Muur is nu ${cm} cm lang.`;
     }
 
     // ---------- Welkomstscherm bij een leeg project ----------
@@ -3796,6 +3999,7 @@
             const sel = document.getElementById('objLayerSelect');
             sel.value = ls.length === 1 ? ls[0] : '';
         }
+        updateWallMovePanel();
     }
     ['selection:created', 'selection:updated', 'selection:cleared'].forEach(ev => canvas.on(ev, updateSelPanel));
     setupPanels();
