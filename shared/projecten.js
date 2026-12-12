@@ -458,7 +458,16 @@
         };
     }
 
-    window.bouwProjects = { show, snapshot, sync, open: openProject, list: () => proj.all() };
+    // Nieuw project maken met een tekening en/of achtergrond, en dat meteen openen
+    async function createWith(naam, data) {
+        await snapshot();
+        const rec = emptyProject((naam || 'Nieuw project').trim());
+        if (data && data.tekening) rec.tekening = data.tekening;
+        if (data && data.bg) rec.bg = data.bg;
+        await proj.put(rec);
+        await openProject(rec.id, true);
+    }
+    window.bouwProjects = { show, snapshot, sync, open: openProject, list: () => proj.all(), createWith };
     ensure().then(() => { refreshButton(); initCloud(); }).catch(err => console.warn('Projecten niet beschikbaar', err));
     const pjMsg = sessionStorage.getItem('pjMsg');
     if (pjMsg) { sessionStorage.removeItem('pjMsg'); setTimeout(() => toast(pjMsg), 600); }

@@ -131,6 +131,7 @@
         /* Welkomstscherm bij een leeg project */
         .welcome { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 20; pointer-events: none; padding: 20px; }
         .welcome[hidden] { display: none; }
+        .welcome.load-choice { pointer-events: auto; background: rgba(0,0,0,.35); z-index: 30; }
         .welcome-card { pointer-events: auto; position: relative; background: var(--sidebar-bg); color: var(--text-main); border: 1px solid var(--border-color); border-radius: 14px; box-shadow: 0 18px 50px rgba(0,0,0,.35); padding: 24px 26px 18px; width: min(620px, 100%); max-height: 100%; overflow: auto; }
         .welcome-card h2 { margin: 0 0 4px; color: var(--text-light); font-size: 20px; }
         .welcome-card .sub { margin: 0 0 16px; font-size: 13px; opacity: .85; }
@@ -363,6 +364,7 @@
             <button id="exportImage" style="background-color: var(--success); color: #11111b; font-weight: bold;">PNG</button>
             <button id="exportSvgBtn" style="background-color: var(--success); color: #11111b; font-weight: bold;">SVG</button>
             <button id="exportPdfBtn" style="background-color: var(--success); color: #11111b; font-weight: bold;">PDF</button>
+            <button id="exportSetBtn" onclick="exportDrawingSet()" style="background-color: var(--success); color: #11111b; font-weight: bold;" title="Tekeningenset als PDF: één totaaltekening met alle lagen, plus een tekening per laag (bouwkundig, elektra, water, ...)">📑 Set</button>
         </div>
         <div class="header-sep"></div>
         <div class="header-group">
@@ -513,6 +515,31 @@
             <button id="bgBarErase" onclick="switchTool(currentTool === 'bgerase' ? 'select' : 'bgerase')" title="Wit maken op het plaatje zelf, bijvoorbeeld meubels of tekst (B)">🖌️ Gum op plaatje</button>
             <label id="bgBarBrush" hidden>Grootte <input type="range" id="bgBrushSize" min="5" max="150" value="40" oninput="document.getElementById('bgBrushVal').innerText=this.value; updateBgBrush()"> <span id="bgBrushVal">40</span> cm</label>
             <button class="x" title="Balk sluiten" onclick="hideBgBar()">✕</button>
+        </div>
+        <div class="welcome load-choice" id="loadChoice" hidden>
+            <div class="welcome-card" role="dialog" aria-labelledby="loadChoiceTitle">
+                <button class="welcome-close" title="Annuleren" onclick="closeLoadChoice()">✕</button>
+                <h2 id="loadChoiceTitle">Er staat al een tekening</h2>
+                <p class="sub" id="loadChoiceSub">Wat wil je doen met</p>
+                <div class="welcome-grid">
+                    <button class="welcome-opt" id="lcFresh" onclick="loadChoiceDo('fresh')">
+                        <b>🆕 Opnieuw beginnen</b>
+                        <span>De huidige tekening wordt gewist en je begint met dit bestand. (Ctrl+Z haalt de oude muren terug.)</span>
+                    </button>
+                    <button class="welcome-opt" id="lcProject" onclick="loadChoiceDo('project')">
+                        <b>📁 In een nieuw project</b>
+                        <span>Je huidige project blijft zoals het is. Dit bestand komt in een nieuw project.</span>
+                    </button>
+                    <button class="welcome-opt" id="lcBg" onclick="loadChoiceDo('bg')">
+                        <b>🖼️ Alleen het plaatje vervangen</b>
+                        <span>Je tekening blijft staan, alleen de achtergrond wordt het nieuwe plaatje.</span>
+                    </button>
+                    <button class="welcome-opt" onclick="closeLoadChoice()">
+                        <b>↩️ Annuleren</b>
+                        <span>Niets veranderen.</span>
+                    </button>
+                </div>
+            </div>
         </div>
         <div class="welcome" id="welcome" hidden>
             <div class="welcome-card" role="dialog" aria-labelledby="welcomeTitle">
@@ -1867,6 +1894,7 @@
             e.preventDefault();
             undo();
         }
+        if (e.key === 'Escape' && !document.getElementById('loadChoice').hidden) { closeLoadChoice(); return; }
         if (e.key === 'Enter' || e.key === 'Escape') {
             if (currentTool === 'area') {
                 if (areaPoints.length > 2) finishArea(); else cancelArea();
@@ -2945,20 +2973,72 @@
 
 
     // 4. Plattegronden (Funda) en projecten inladen
+    // ---------- Iets anders inladen terwijl er al een tekening staat ----------
+    const drawingHasContent = () => canvas.getObjects().some(isLayerObj);
+    let loadChoiceCb = null;
+    function askLoadChoice(name, isJson, cb) {
+        loadChoiceCb = cb;
+        if (currentTool !== 'select') switchTool('select');
+        document.getElementById('loadChoiceSub').textContent = `Wat wil je doen met "${name}"?`;
+        document.getElementById('lcBg').hidden = isJson;
+        document.querySelector('#lcFresh span').textContent = isJson
+            ? 'De huidige tekening wordt vervangen door deze tekening.'
+            : 'De huidige tekening wordt gewist en je begint met dit plaatje. (Ctrl+Z haalt de oude tekening terug.)';
+        document.getElementById('loadChoice').hidden = false;
+    }
+    function closeLoadChoice() { document.getElementById('loadChoice').hidden = true; loadChoiceCb = null; }
+    function loadChoiceDo(kind) {
+        const cb = loadChoiceCb;
+        closeLoadChoice();
+        if (cb) cb(kind);
+    }
+    function clearDrawingObjects() {
+        isUndoing = true;
+        canvas.getObjects().filter(isLayerObj).forEach(o => canvas.remove(o));
+        isUndoing = false;
+        canvas.discardActiveObject();
+        saveState();
+    }
+    async function newProjectWith(fileName, data) {
+        if (!window.bouwProjects || !window.bouwProjects.createWith) { alert('Projecten zijn niet beschikbaar.'); return; }
+        const base = String(fileName || 'Nieuw project').replace(/\.(json|png|jpe?g|webp|gif|bmp)$/i, '').replace(/\.bouwproject$/i, '');
+        const naam = prompt('Naam van het nieuwe project:', base || 'Nieuw project');
+        if (!naam) return;
+        statusBar.innerText = 'Nieuw project maken...';
+        await window.bouwProjects.createWith(naam, data);
+    }
+
     function handleFile(file) {
         if (!file) return;
         const reader = new FileReader();
         if (file.name.toLowerCase().endsWith('.json')) {
             reader.onload = f => {
                 try {
-                    const o = JSON.parse(f.target.result);
-                    if (!o.backgroundImage) { bgImage = null; canvas.backgroundImage = null; persistBg(); }
-                    loadState(o, () => { saveState(); zoomToDrawing(); });
+                    const text = f.target.result;
+                    const o = JSON.parse(text);
+                    const apply = () => {
+                        if (!o.backgroundImage) { bgImage = null; canvas.backgroundImage = null; persistBg(); updateBgBar(); }
+                        bgEraseCanvas = null; bgUndo = [];
+                        loadState(o, () => { saveState(); zoomToDrawing(); updateBgBar(); statusBar.innerText = `Tekening "${file.name}" geopend.`; });
+                    };
+                    if (!drawingHasContent()) apply();
+                    else askLoadChoice(file.name, true, kind => {
+                        if (kind === 'project') return newProjectWith(file.name, { tekening: text });
+                        apply();
+                    });
                 } catch (e) { alert('Dit projectbestand kon niet worden gelezen.'); }
             };
             reader.readAsText(file);
         } else if (file.type.startsWith('image/')) {
-            reader.onload = f => setBackgroundFromDataURL(f.target.result);
+            reader.onload = f => {
+                const url = f.target.result;
+                if (!drawingHasContent()) { setBackgroundFromDataURL(url); return; }
+                askLoadChoice(file.name || 'geplakt plaatje', false, kind => {
+                    if (kind === 'project') return newProjectWith(file.name, { bg: { src: url, opacity: 0.5, visible: true, left: 0, top: 0, scaleX: 1, scaleY: 1 } });
+                    if (kind === 'fresh') clearDrawingObjects();
+                    setBackgroundFromDataURL(url);
+                });
+            };
             reader.readAsDataURL(file);
         } else if (file.type === 'application/pdf') {
             alert('PDF wordt niet ondersteund. Maak een schermafbeelding van de plattegrond en plak die hier (Ctrl+V).');
@@ -3647,6 +3727,147 @@
         const dataURL = renderFullDrawing(b => canvas.toDataURL({ format: 'png', multiplier: exportMultiplier(b) }));
         download(dataURL, 'technisch_installatie_ontwerp.png');
     });
+
+    // ---------- Tekeningenset: totaaltekening + één tekening per laag ----------
+    async function exportDrawingSet() {
+        const objs = canvas.getObjects().filter(isLayerObj);
+        if (!objs.length) { alert('Er is nog niets getekend om te exporteren.'); return; }
+        statusBar.innerText = 'Tekeningenset maken...';
+        await new Promise(r => setTimeout(r, 20));
+        let projNaam = 'Bouwtekening';
+        try {
+            const id = localStorage.getItem('bouwActiefProject');
+            const list = window.bouwProjects ? await window.bouwProjects.list() : [];
+            const pr = list.find(x => x.id === id); if (pr && pr.naam) projNaam = pr.naam;
+        } catch (e) { /* naam is optioneel */ }
+
+        const counts = {};
+        objs.forEach(o => { const l = layerOf(o); counts[l] = (counts[l] || 0) + 1; });
+        // Pagina's: alles, bouwkundig, daarna elke installatielaag met inhoud (bouwkundig grijs eronder)
+        const pages = [{ title: 'Totaaltekening (alle lagen)', show: () => true, under: () => false, legendLayers: LAYERS.map(L => L.id) }];
+        if (counts.bouw) pages.push({ title: 'Bouwkundige tekening', show: l => l === 'bouw' || l === 'maten', under: () => false, legendLayers: ['bouw'] });
+        LAYERS.forEach(L => {
+            if (['bouw', 'maten'].includes(L.id) || !counts[L.id]) return;
+            pages.push({ title: L.name + '-tekening', show: l => l === L.id || l === 'bouw' || l === 'maten', under: l => l === 'bouw', legendLayers: [L.id], color: L.color });
+        });
+
+        // Toestand bewaren
+        canvas.discardActiveObject();
+        clearDistOverlays();
+        const saved = canvas.getObjects().map(o => [o, o.visible, o.opacity]);
+        const bgVis = bgImage ? bgImage.visible : null;
+        if (bgImage) bgImage.visible = false;
+        gridLines.forEach(l => l.visible = false);
+        // Alles zichtbaar op de basisdekking voor de gezamenlijke grenzen
+        objs.forEach(o => { o.visible = true; o.opacity = o.__baseOpacity ?? o.opacity; });
+        const b = getDrawingBounds();
+        const oldV = canvas.viewportTransform.slice(), oldW = canvas.width, oldH = canvas.height;
+        const images = [];
+        try {
+            canvas.setDimensions({ width: Math.ceil(b.w), height: Math.ceil(b.h) });
+            canvas.setViewportTransform([1, 0, 0, 1, -b.x, -b.y]);
+            const mult = Math.max(2, exportMultiplier(b));
+            pages.forEach(pg => {
+                objs.forEach(o => {
+                    const l = layerOf(o), base = o.__baseOpacity ?? 1;
+                    o.visible = pg.show(l);
+                    o.opacity = pg.under(l) ? base * 0.35 : base;
+                });
+                canvas.renderAll();
+                images.push(canvas.toDataURL({ format: 'jpeg', quality: 0.92, multiplier: mult }));
+            });
+        } finally {
+            saved.forEach(([o, v, op]) => { o.visible = v; o.opacity = op; });
+            if (bgImage) bgImage.visible = bgVis;
+            gridLines.forEach(l => l.visible = true);
+            canvas.setDimensions({ width: oldW, height: oldH });
+            canvas.setViewportTransform(oldV);
+            applyLayers();
+            canvas.renderAll();
+        }
+
+        // Papier kiezen: op schaal 1:100 als het past (met ruimte voor kop en legenda), anders passend
+        const { jsPDF } = window.jspdf;
+        const LEG = 62, TOP = 22, M = 10;
+        let fmt = null;
+        // eerst 1:50 (groter, gangbaar voor installatietekeningen), dan 1:100
+        for (const sc of [50, 100]) {
+            const wmm = b.w / getScale() * 1000 / sc, hmm = b.h / getScale() * 1000 / sc;
+            for (const [format, W, H] of [['a4', 210, 297], ['a3', 297, 420]]) {
+                for (const orientation of ['landscape', 'portrait']) {
+                    const pw = orientation === 'portrait' ? W : H, ph = orientation === 'portrait' ? H : W;
+                    if (!fmt && wmm <= pw - 2 * M - LEG && hmm <= ph - TOP - 2 * M) fmt = { format, orientation, pw, ph, w: wmm, h: hmm, scale: '1:' + sc };
+                }
+            }
+        }
+        if (!fmt) {
+            const wmm = b.w / getScale() * 10, hmm = b.h / getScale() * 10;
+            const pw = 420, ph = 297, r = Math.min((pw - 2 * M - LEG) / wmm, (ph - TOP - 2 * M) / hmm);
+            fmt = { format: 'a3', orientation: 'landscape', pw, ph, w: wmm * r, h: hmm * r, scale: 'niet op schaal' };
+        }
+        const doc = new jsPDF({ orientation: fmt.orientation, format: fmt.format, unit: 'mm' });
+        const datum = new Date().toLocaleDateString('nl-NL');
+        pages.forEach((pg, i) => {
+            if (i) doc.addPage(fmt.format, fmt.orientation);
+            const { pw, ph } = fmt;
+            // Kop
+            doc.setDrawColor(30); doc.setLineWidth(0.4); doc.rect(M / 2, M / 2, pw - M, ph - M);
+            doc.setFont('helvetica', 'bold'); doc.setFontSize(14); doc.setTextColor(20);
+            doc.text(pg.title.toUpperCase(), M, M + 6);
+            doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(90);
+            doc.text(`${projNaam}  ·  ${datum}  ·  schaal ${fmt.scale}  ·  blad ${i + 1} van ${pages.length}`, M, M + 11);
+            if (pg.color) { doc.setFillColor(pg.color); doc.rect(pw - M - 10, M + 1, 6, 6, 'F'); }
+            doc.setDrawColor(180); doc.line(M, TOP, pw - M, TOP);
+            // Tekening
+            const areaW = pw - 2 * M - LEG, areaH = ph - TOP - 2 * M;
+            doc.addImage(images[i], 'JPEG', M + (areaW - fmt.w) / 2, TOP + M / 2 + (areaH - fmt.h) / 2, fmt.w, fmt.h);
+            // Legenda: welke symbolen staan op dit blad
+            const lx = pw - M - LEG + 6;
+            doc.setDrawColor(180); doc.line(lx - 4, TOP, lx - 4, ph - M);
+            doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.setTextColor(20);
+            doc.text('Legenda', lx, TOP + 7);
+            doc.setFont('helvetica', 'normal'); doc.setFontSize(8);
+            let y = TOP + 13;
+            pg.legendLayers.forEach(lid => {
+                const tally = {};
+                objs.forEach(o => {
+                    if (layerOf(o) !== lid) return;
+                    const t = o.symbolType;
+                    if (!t || ['ruimte', 'titelblok', 'schaalstok', 'maat'].includes(t)) return;
+                    const key = SYMBOL_LABELS[t] || t;
+                    if (o.cadType === 'pipe' && o.type === 'line') {
+                        const [a, c] = lineEndpoints(o);
+                        tally[key] = tally[key] || { m: 0 }; tally[key].m = (tally[key].m || 0) + Math.hypot(c.x - a.x, c.y - a.y) / getScale();
+                    } else { tally[key] = tally[key] || { n: 0 }; tally[key].n = (tally[key].n || 0) + 1; }
+                });
+                const keys = Object.keys(tally);
+                if (!keys.length) return;
+                if (pg.legendLayers.length > 1) {
+                    if (y > ph - M - 8) return;
+                    const L = layerInfo(lid);
+                    doc.setFillColor(L.color); doc.rect(lx, y - 2.6, 3, 3, 'F');
+                    doc.setFont('helvetica', 'bold'); doc.text(L.name, lx + 5, y); doc.setFont('helvetica', 'normal'); y += 4.5;
+                }
+                keys.sort().forEach(k => {
+                    if (y > ph - M - 4) return;
+                    const v = tally[k];
+                    const amount = v.m !== undefined ? `${v.m.toFixed(1)} m` : `${v.n}×`;
+                    doc.text(doc.splitTextToSize(`${amount}  ${k}`, LEG - 10)[0], lx + 2, y); y += 4;
+                });
+                y += 2;
+            });
+            const rooms = objs.filter(o => o.symbolType === 'ruimte' && o.roomName);
+            if (rooms.length && (pg.legendLayers.includes('bouw')) && y < ph - M - 12) {
+                doc.setFont('helvetica', 'bold'); doc.text('Ruimtes', lx, y + 2); doc.setFont('helvetica', 'normal'); y += 6;
+                let tot = 0;
+                rooms.forEach(o => { const [n, a] = o.roomName.split('|'); tot += parseFloat(a) || 0; if (y < ph - M - 8) { doc.text(`${(n || 'Ruimte').slice(0, 22)}  ${(parseFloat(a) || 0).toFixed(1).replace('.', ',')} m²`, lx + 2, y); y += 4; } });
+                doc.setFont('helvetica', 'bold'); doc.text(`Totaal ${tot.toFixed(1).replace('.', ',')} m²`, lx + 2, y + 1); doc.setFont('helvetica', 'normal');
+            }
+        });
+        const safe = projNaam.replace(/[\\/:*?"<>|]+/g, '-');
+        doc.save(`${safe} - tekeningenset.pdf`);
+        statusBar.innerText = `Tekeningenset gemaakt: ${pages.length} bladen (${pages.map(p => p.title.replace('-tekening', '')).join(', ')}).` + (fmt.scale !== 'niet op schaal' ? ` Schaal ${fmt.scale} op ${fmt.format.toUpperCase()}; print op werkelijke grootte.` : '');
+    }
 
     function generateLegend() {
         let items = {};
