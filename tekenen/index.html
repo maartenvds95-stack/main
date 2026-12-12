@@ -185,6 +185,12 @@
         .nav a { color: var(--text-main); text-decoration: none; padding: 5px 11px; border-radius: 6px; font-size: 0.85rem; white-space: nowrap; }
         .nav a:hover { background: var(--btn-bg); color: var(--text-light); }
         .nav a.on { background: var(--accent); color: #1a1b26; font-weight: bold; }
+        header { gap: 10px; }
+        header h1 { white-space: nowrap; }
+        header .file-actions { gap: 8px; }
+        header .file-actions button { white-space: nowrap; padding: 6px 9px; }
+        @media (max-width: 1700px) { header h1 small, .export-lbl { display: none; } }
+        @media (max-width: 1450px) { header h1 .h1t { display: none; } .nav a { padding: 5px 8px; } }
         .header-group { display: flex; gap: 6px; align-items: center; }
         .header-sep { width: 1px; height: 26px; background: var(--border-color); margin: 0 4px; }
         header h1 small { font-weight: 400; opacity: 0.6; font-size: 0.8rem; margin-left: 6px; }
@@ -308,7 +314,7 @@
 <body>
 
 <header>
-    <h1>📐 Bouwtekening Editor<small>CAD Light</small></h1>
+    <h1 title="Bouwtekening Editor">📐 <span class="h1t">Bouwtekening Editor</span><small>CAD Light</small></h1>
     <nav class="nav">
         <a href="../tekenen/" class="on">📐 Tekenen</a>
         <a href="../bouwbudget/">💶 Budget</a>
@@ -323,7 +329,7 @@
         </div>
         <div class="header-sep"></div>
         <div class="header-group">
-            <span style="font-size:0.75rem; opacity:0.7;">Exporteren:</span>
+            <span class="export-lbl" style="font-size:0.75rem; opacity:0.7;">Exporteren:</span>
             <button id="exportImage" style="background-color: var(--success); color: #11111b; font-weight: bold;">PNG</button>
             <button id="exportSvgBtn" style="background-color: var(--success); color: #11111b; font-weight: bold;">SVG</button>
             <button id="exportPdfBtn" style="background-color: var(--success); color: #11111b; font-weight: bold;">PDF</button>
@@ -778,9 +784,13 @@
     }
 
     let persistTimer = null;
+    let persistPending = null;
     function schedulePersist(state) {
         clearTimeout(persistTimer);
+        persistPending = state;
         persistTimer = setTimeout(() => {
+            persistPending = null;
+            if (window.bouwProjectSwitching) return; // ander project wordt geladen: niet overschrijven
             idb.set('state', state).then(() => {
                 statusBar.style.color = '';
             }).catch(e => {
@@ -792,6 +802,7 @@
     }
 
     function persistBg() {
+        if (window.bouwProjectSwitching) return Promise.resolve();
         if (!bgImage) return idb.del('bg').catch(() => {});
         return idb.set('bg', {
             src: bgImage.getSrc(), opacity: bgImage.opacity, visible: bgImage.visible !== false,
@@ -3398,6 +3409,14 @@
             idb.set('state', historyStack[0]).then(() => localStorage.removeItem('cadDrawingState')).catch(() => {});
         }
         setupAutoSave();
+        // Voor de projecten: tekening direct bewaren voordat van project wordt gewisseld
+        window.bouwProjectFlush = async () => {
+            // alleen nog niet bewaarde wijzigingen wegschrijven
+            if (window.bouwProjectSwitching || persistPending === null) return;
+            clearTimeout(persistTimer);
+            const st = persistPending; persistPending = null;
+            await idb.set('state', st);
+        };
         loadCustomStamps();
         if (canvas.getObjects().length || bgImage) zoomToDrawing();
         canvas.renderAll();
@@ -3449,6 +3468,7 @@
 
     init();
 </script>
+<script src="../shared/projecten.js"></script>
 
 </body>
 </html>
