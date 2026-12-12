@@ -784,9 +784,12 @@
     }
 
     let persistTimer = null;
+    let persistPending = null;
     function schedulePersist(state) {
         clearTimeout(persistTimer);
+        persistPending = state;
         persistTimer = setTimeout(() => {
+            persistPending = null;
             if (window.bouwProjectSwitching) return; // ander project wordt geladen: niet overschrijven
             idb.set('state', state).then(() => {
                 statusBar.style.color = '';
@@ -3408,9 +3411,11 @@
         setupAutoSave();
         // Voor de projecten: tekening direct bewaren voordat van project wordt gewisseld
         window.bouwProjectFlush = async () => {
-            if (window.bouwProjectSwitching) return;
+            // alleen nog niet bewaarde wijzigingen wegschrijven
+            if (window.bouwProjectSwitching || persistPending === null) return;
             clearTimeout(persistTimer);
-            await idb.set('state', serialize(false));
+            const st = persistPending; persistPending = null;
+            await idb.set('state', st);
         };
         loadCustomStamps();
         if (canvas.getObjects().length || bgImage) zoomToDrawing();

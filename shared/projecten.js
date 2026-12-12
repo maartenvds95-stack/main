@@ -77,7 +77,7 @@
         const list = await proj.all();
         if (!list.length) {
             // Eerste keer: het huidige werk wordt het eerste project
-            const rec = Object.assign(emptyProject('Mijn project'), await readWorking());
+            const rec = Object.assign(emptyProject('Mijn project'), await readWorking(), { autoStart: true });
             await proj.put(rec);
             localStorage.setItem(ACTIVE, rec.id);
             return rec;
@@ -142,6 +142,7 @@
     .pj-box input { background: var(--bg, var(--bg-dark, #1a1b26)); color: var(--light, var(--text-light, #c0caf5)); border:1px solid var(--border, var(--border-color, #414868)); border-radius:5px; padding:6px 9px; font-size:.88rem; }
     .pj-list { overflow:auto; display:flex; flex-direction:column; gap:8px; padding-right:2px; }
     .pj-item { border:1px solid var(--border, var(--border-color, #414868)); border-radius:8px; padding:10px 12px; background: var(--panel, var(--panel-bg, #2f354f)); }
+    .pj-acct { border:1px solid var(--border, var(--border-color, #414868)); border-radius:8px; padding:10px 12px; background: var(--panel, var(--panel-bg, #2f354f)); margin-bottom:12px; }
     .pj-item.cur { border-color: var(--accent, #7aa2f7); box-shadow: 0 0 0 1px var(--accent, #7aa2f7) inset; }
     .pj-row { display:flex; align-items:center; gap:8px; }
     .pj-name { flex:1; font-weight:700; color: var(--light, var(--text-light, #c0caf5)); font-size:.95rem; }
@@ -165,7 +166,7 @@
     modal.innerHTML = `<div class="pj-box">
         <h2>📁 Projecten</h2>
         <p class="pj-hint">Elk project heeft een eigen tekening, begroting en planning. Alles wordt automatisch bewaard in deze browser, en als je bent ingelogd ook online. Met ⬇️ Exporteren maak je een extra back-up als bestand.</p>
-        <div id="pjAccount" class="pj-item" style="margin-bottom:12px"></div>
+        <div id="pjAccount" class="pj-acct"></div>
         <div class="pj-top">
             <input id="pjNewName" placeholder="Naam nieuw project (bijv. Verbouwing Dorpsstraat 12)">
             <button class="pj-primary" id="pjNew">➕ Nieuw project</button>
@@ -321,7 +322,7 @@
         rec.syncedUpdated = rec.updated; rec.owner = user.uid;
         await proj.put(rec);
     }
-    async function download(id, meta) {
+    async function downloadCloud(id, meta) {
         const parts = await fb.getDocs(partCol(id));
         const pieces = parts.docs.map(d => [+d.id, d.data().d]).filter(([i]) => i < meta.delen).sort((a, b) => a[0] - b[0]);
         if (pieces.length !== meta.delen) throw new Error('onvolledig project ' + id);
@@ -354,11 +355,13 @@
                 const act = activeId();
                 for (const [id, meta] of Object.entries(metas)) {
                     const loc = locals[id];
-                    if (!loc) { await proj.put(await download(id, meta)); continue; }
+                    if (!loc) { await proj.put(await downloadCloud(id, meta)); continue; }
                     if (loc.owner && loc.owner !== user.uid) continue;
                     const dirty = loc.updated !== loc.syncedUpdated;
                     if (meta.updated > (loc.syncedUpdated || 0)) {
-                        const remote = await download(id, meta);
+                        const remote = await downloadCloud(id, meta);
+                        const same = ['tekening', 'bg', 'budget', 'planning'].every(k => JSON.stringify(remote[k] ?? null) === JSON.stringify(loc[k] ?? null));
+                        if (dirty && same) { loc.syncedUpdated = loc.updated = meta.updated; loc.naam = meta.naam; await proj.put(loc); continue; }
                         if (dirty) {
                             // op beide apparaten gewijzigd: online versie als kopie bewaren, deze versie online zetten
                             const copy = Object.assign({}, remote, { id: uid(), naam: remote.naam + ' (versie ander apparaat)', syncedUpdated: undefined, updated: Date.now() });
@@ -378,7 +381,7 @@
                         // op een ander apparaat verwijderd
                         await proj.del(loc.id);
                         if (loc.id === act) switchTo = true;
-                    } else if (cloudHas && isEmptyRec(loc) && !loc.syncedUpdated) {
+                    } else if (cloudHas && loc.autoStart && isEmptyRec(loc) && !loc.syncedUpdated) {
                         // leeg startproject op een nieuw apparaat: niet uploaden, maar je online projecten tonen
                         await proj.del(loc.id);
                         if (loc.id === act) switchTo = true;
