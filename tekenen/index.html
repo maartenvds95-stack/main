@@ -130,7 +130,7 @@
         .wall-move input { width: 64px; }
         /* Welkomstscherm bij een leeg project */
         .welcome { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 20; pointer-events: none; padding: 20px; }
-        .welcome[hidden] { display: none; }
+        .welcome[hidden], .welcome [hidden] { display: none !important; }
         .welcome.load-choice { pointer-events: auto; background: rgba(0,0,0,.35); z-index: 30; }
         .welcome-card { pointer-events: auto; position: relative; background: var(--sidebar-bg); color: var(--text-main); border: 1px solid var(--border-color); border-radius: 14px; box-shadow: 0 18px 50px rgba(0,0,0,.35); padding: 24px 26px 18px; width: min(620px, 100%); max-height: 100%; overflow: auto; }
         .welcome-card h2 { margin: 0 0 4px; color: var(--text-light); font-size: 20px; }
@@ -411,7 +411,7 @@
             <div class="panel-title">Plattegrond omzetten (Funda)</div>
             <p class="hint">Neem een plattegrond over als je eigen tekening.</p>
             <div class="stack">
-                <button onclick="document.getElementById('fileLoader').click()">1. 📂 Plattegrond laden</button>
+                <button id="bgLoadBtn" onclick="document.getElementById('fileLoader').click()">1. 📂 Plattegrond laden</button>
                 <p class="hint" style="margin:0;">Of plak hem (Ctrl+V) of sleep hem op het tekenvlak.</p>
                 <button onclick="switchTool('calibrate')">2. 📐 Schaal instellen</button>
                 <p class="hint" style="margin:0;">Trek een lijn over een bekende maat (bijv. 6100 mm) en vul in: 6.1</p>
@@ -521,6 +521,7 @@
                 <button class="welcome-close" title="Annuleren" onclick="closeLoadChoice()">✕</button>
                 <h2 id="loadChoiceTitle">Er staat al een tekening</h2>
                 <p class="sub" id="loadChoiceSub">Wat wil je doen met</p>
+                <p class="welcome-tips" id="loadChoiceLock" hidden style="margin:0 0 12px">🔒 Dit project heeft al een plattegrond. Daar kun je gewoon mee verder; een andere afbeelding komt in een eigen project. Toch vervangen? Verwijder eerst de achtergrond bij <b>Lagen</b> (🗑️ Achtergrond verwijderen).</p>
                 <div class="welcome-grid">
                     <button class="welcome-opt" id="lcFresh" onclick="loadChoiceDo('fresh')">
                         <b>🆕 Opnieuw beginnen</b>
@@ -2980,7 +2981,12 @@
         loadChoiceCb = cb;
         if (currentTool !== 'select') switchTool('select');
         document.getElementById('loadChoiceSub').textContent = `Wat wil je doen met "${name}"?`;
-        document.getElementById('lcBg').hidden = isJson;
+        // Heeft het project al een plattegrond? Dan blijft die staan: een andere afbeelding alleen in een nieuw project
+        const locked = !isJson && !!bgImage;
+        document.getElementById('lcBg').hidden = isJson || locked;
+        document.getElementById('lcFresh').hidden = locked;
+        document.getElementById('loadChoiceLock').hidden = !locked;
+        document.getElementById('loadChoiceTitle').textContent = locked ? 'Er is al een plattegrond ingeladen' : 'Er staat al een tekening';
         document.querySelector('#lcFresh span').textContent = isJson
             ? 'De huidige tekening wordt vervangen door deze tekening.'
             : 'De huidige tekening wordt gewist en je begint met dit plaatje. (Ctrl+Z haalt de oude tekening terug.)';
@@ -3032,7 +3038,7 @@
         } else if (file.type.startsWith('image/')) {
             reader.onload = f => {
                 const url = f.target.result;
-                if (!drawingHasContent()) { setBackgroundFromDataURL(url); return; }
+                if (!bgImage && !drawingHasContent()) { setBackgroundFromDataURL(url); return; }
                 askLoadChoice(file.name || 'geplakt plaatje', false, kind => {
                     if (kind === 'project') return newProjectWith(file.name, { bg: { src: url, opacity: 0.5, visible: true, left: 0, top: 0, scaleX: 1, scaleY: 1 } });
                     if (kind === 'fresh') clearDrawingObjects();
@@ -3071,6 +3077,10 @@
         canvas.backgroundImage = null;
         canvas.renderAll();
         persistBg();
+        bgEraseCanvas = null; bgUndo = [];
+        if (currentTool === 'bgerase') switchTool('select');
+        updateBgBar();
+        statusBar.innerText = 'Achtergrond verwijderd. Je kunt nu een andere plattegrond inladen.';
     }
 
     function zoomToRect(x, y, w, h) {
@@ -3973,6 +3983,7 @@
         canvas.renderAll();
         updateStatus();
         maybeShowWelcome();
+        updateBgLoadBtn();
         if (bgImage && !canvas.getObjects().some(isWall)) showBgBar();
     }
 
@@ -3980,7 +3991,15 @@
     var bgBarClosed = false, compareOn = false;
     function showBgBar() { bgBarClosed = false; updateBgBar(); }
     function hideBgBar() { bgBarClosed = true; document.getElementById('bgBar').hidden = true; if (currentTool === 'bgerase') switchTool('select'); }
+    function updateBgLoadBtn() {
+        const btn = document.getElementById('bgLoadBtn');
+        if (!btn) return;
+        btn.disabled = !!bgImage;
+        btn.textContent = bgImage ? '1. ✓ Plattegrond ingeladen' : '1. 📂 Plattegrond laden';
+        btn.title = bgImage ? 'Dit project heeft al een plattegrond. Een andere afbeelding? Maak een nieuw project of verwijder eerst de achtergrond bij Lagen.' : '';
+    }
     function updateBgBar() {
+        updateBgLoadBtn();
         const bar = document.getElementById('bgBar');
         if (!bar) return;
         if (!bgImage || bgBarClosed) { bar.hidden = true; return; }
