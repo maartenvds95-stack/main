@@ -131,6 +131,7 @@
         /* Welkomstscherm bij een leeg project */
         .welcome { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 20; pointer-events: none; padding: 20px; }
         .welcome[hidden] { display: none; }
+        .welcome.load-choice { pointer-events: auto; background: rgba(0,0,0,.35); z-index: 30; }
         .welcome-card { pointer-events: auto; position: relative; background: var(--sidebar-bg); color: var(--text-main); border: 1px solid var(--border-color); border-radius: 14px; box-shadow: 0 18px 50px rgba(0,0,0,.35); padding: 24px 26px 18px; width: min(620px, 100%); max-height: 100%; overflow: auto; }
         .welcome-card h2 { margin: 0 0 4px; color: var(--text-light); font-size: 20px; }
         .welcome-card .sub { margin: 0 0 16px; font-size: 13px; opacity: .85; }
@@ -513,6 +514,31 @@
             <button id="bgBarErase" onclick="switchTool(currentTool === 'bgerase' ? 'select' : 'bgerase')" title="Wit maken op het plaatje zelf, bijvoorbeeld meubels of tekst (B)">🖌️ Gum op plaatje</button>
             <label id="bgBarBrush" hidden>Grootte <input type="range" id="bgBrushSize" min="5" max="150" value="40" oninput="document.getElementById('bgBrushVal').innerText=this.value; updateBgBrush()"> <span id="bgBrushVal">40</span> cm</label>
             <button class="x" title="Balk sluiten" onclick="hideBgBar()">✕</button>
+        </div>
+        <div class="welcome load-choice" id="loadChoice" hidden>
+            <div class="welcome-card" role="dialog" aria-labelledby="loadChoiceTitle">
+                <button class="welcome-close" title="Annuleren" onclick="closeLoadChoice()">✕</button>
+                <h2 id="loadChoiceTitle">Er staat al een tekening</h2>
+                <p class="sub" id="loadChoiceSub">Wat wil je doen met</p>
+                <div class="welcome-grid">
+                    <button class="welcome-opt" id="lcFresh" onclick="loadChoiceDo('fresh')">
+                        <b>🆕 Opnieuw beginnen</b>
+                        <span>De huidige tekening wordt gewist en je begint met dit bestand. (Ctrl+Z haalt de oude muren terug.)</span>
+                    </button>
+                    <button class="welcome-opt" id="lcProject" onclick="loadChoiceDo('project')">
+                        <b>📁 In een nieuw project</b>
+                        <span>Je huidige project blijft zoals het is. Dit bestand komt in een nieuw project.</span>
+                    </button>
+                    <button class="welcome-opt" id="lcBg" onclick="loadChoiceDo('bg')">
+                        <b>🖼️ Alleen het plaatje vervangen</b>
+                        <span>Je tekening blijft staan, alleen de achtergrond wordt het nieuwe plaatje.</span>
+                    </button>
+                    <button class="welcome-opt" onclick="closeLoadChoice()">
+                        <b>↩️ Annuleren</b>
+                        <span>Niets veranderen.</span>
+                    </button>
+                </div>
+            </div>
         </div>
         <div class="welcome" id="welcome" hidden>
             <div class="welcome-card" role="dialog" aria-labelledby="welcomeTitle">
@@ -1867,6 +1893,7 @@
             e.preventDefault();
             undo();
         }
+        if (e.key === 'Escape' && !document.getElementById('loadChoice').hidden) { closeLoadChoice(); return; }
         if (e.key === 'Enter' || e.key === 'Escape') {
             if (currentTool === 'area') {
                 if (areaPoints.length > 2) finishArea(); else cancelArea();
@@ -2945,20 +2972,72 @@
 
 
     // 4. Plattegronden (Funda) en projecten inladen
+    // ---------- Iets anders inladen terwijl er al een tekening staat ----------
+    const drawingHasContent = () => canvas.getObjects().some(isLayerObj);
+    let loadChoiceCb = null;
+    function askLoadChoice(name, isJson, cb) {
+        loadChoiceCb = cb;
+        if (currentTool !== 'select') switchTool('select');
+        document.getElementById('loadChoiceSub').textContent = `Wat wil je doen met "${name}"?`;
+        document.getElementById('lcBg').hidden = isJson;
+        document.querySelector('#lcFresh span').textContent = isJson
+            ? 'De huidige tekening wordt vervangen door deze tekening.'
+            : 'De huidige tekening wordt gewist en je begint met dit plaatje. (Ctrl+Z haalt de oude tekening terug.)';
+        document.getElementById('loadChoice').hidden = false;
+    }
+    function closeLoadChoice() { document.getElementById('loadChoice').hidden = true; loadChoiceCb = null; }
+    function loadChoiceDo(kind) {
+        const cb = loadChoiceCb;
+        closeLoadChoice();
+        if (cb) cb(kind);
+    }
+    function clearDrawingObjects() {
+        isUndoing = true;
+        canvas.getObjects().filter(isLayerObj).forEach(o => canvas.remove(o));
+        isUndoing = false;
+        canvas.discardActiveObject();
+        saveState();
+    }
+    async function newProjectWith(fileName, data) {
+        if (!window.bouwProjects || !window.bouwProjects.createWith) { alert('Projecten zijn niet beschikbaar.'); return; }
+        const base = String(fileName || 'Nieuw project').replace(/\.(json|png|jpe?g|webp|gif|bmp)$/i, '').replace(/\.bouwproject$/i, '');
+        const naam = prompt('Naam van het nieuwe project:', base || 'Nieuw project');
+        if (!naam) return;
+        statusBar.innerText = 'Nieuw project maken...';
+        await window.bouwProjects.createWith(naam, data);
+    }
+
     function handleFile(file) {
         if (!file) return;
         const reader = new FileReader();
         if (file.name.toLowerCase().endsWith('.json')) {
             reader.onload = f => {
                 try {
-                    const o = JSON.parse(f.target.result);
-                    if (!o.backgroundImage) { bgImage = null; canvas.backgroundImage = null; persistBg(); }
-                    loadState(o, () => { saveState(); zoomToDrawing(); });
+                    const text = f.target.result;
+                    const o = JSON.parse(text);
+                    const apply = () => {
+                        if (!o.backgroundImage) { bgImage = null; canvas.backgroundImage = null; persistBg(); updateBgBar(); }
+                        bgEraseCanvas = null; bgUndo = [];
+                        loadState(o, () => { saveState(); zoomToDrawing(); updateBgBar(); statusBar.innerText = `Tekening "${file.name}" geopend.`; });
+                    };
+                    if (!drawingHasContent()) apply();
+                    else askLoadChoice(file.name, true, kind => {
+                        if (kind === 'project') return newProjectWith(file.name, { tekening: text });
+                        apply();
+                    });
                 } catch (e) { alert('Dit projectbestand kon niet worden gelezen.'); }
             };
             reader.readAsText(file);
         } else if (file.type.startsWith('image/')) {
-            reader.onload = f => setBackgroundFromDataURL(f.target.result);
+            reader.onload = f => {
+                const url = f.target.result;
+                if (!drawingHasContent()) { setBackgroundFromDataURL(url); return; }
+                askLoadChoice(file.name || 'geplakt plaatje', false, kind => {
+                    if (kind === 'project') return newProjectWith(file.name, { bg: { src: url, opacity: 0.5, visible: true, left: 0, top: 0, scaleX: 1, scaleY: 1 } });
+                    if (kind === 'fresh') clearDrawingObjects();
+                    setBackgroundFromDataURL(url);
+                });
+            };
             reader.readAsDataURL(file);
         } else if (file.type === 'application/pdf') {
             alert('PDF wordt niet ondersteund. Maak een schermafbeelding van de plattegrond en plak die hier (Ctrl+V).');
