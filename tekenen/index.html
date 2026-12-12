@@ -471,6 +471,17 @@
             <div class="input-group">
                 <label style="display:flex; align-items:center; gap:5px;"><input type="checkbox" id="snapObjectsCheck" checked> Object Snapping</label>
             </div>
+            <div class="input-group">
+                <label style="display:flex; align-items:center; gap:5px; margin-bottom:6px;"><input type="checkbox" id="autoStraight" checked> Symbolen vanzelf recht zetten (langs de muur)</label>
+                <label for="rotStep">Draaien in stappen van:</label>
+                <select id="rotStep" title="Geldt voor het draaihandvat en voor R. Houd Shift ingedrukt om toch vrij te draaien.">
+                    <option value="45">45° (aanbevolen)</option>
+                    <option value="90">90°</option>
+                    <option value="180">180°</option>
+                    <option value="15">15°</option>
+                    <option value="0">Vrij draaien</option>
+                </select>
+            </div>
         </div>
 
     </div>
@@ -550,6 +561,7 @@
                 <button onclick="changeOrder('front')">⬆ Naar voren</button>
                 <button onclick="changeOrder('back')">⬇ Naar achteren</button>
                 <button onclick="rotateSelected()" title="R">↻ Draaien</button>
+                <button onclick="straightenSelected()" title="Zet scheve symbolen recht langs de muur">📐 Rechtzetten</button>
                 <button onclick="flipSelected()" title="M">⇋ Spiegelen</button>
                 <button onclick="toggleLock()">🔏 Vastzetten</button>
                 <button id="deleteObject" class="danger-btn">🗑️ Verwijder</button>
@@ -955,11 +967,85 @@
         return !!(a && a.isEditing);
     }
 
-    // Roteer selectie 90 graden (sneltoets R)
-    function rotateSelected() {
+    // Draaistap (45/90/180/15 of 0 = vrij), bewaard in de browser
+    const rotStepEl = document.getElementById('rotStep');
+    rotStepEl.value = localStorage.getItem('cadRotStep') || '45';
+    if (!rotStepEl.value) rotStepEl.value = '45';
+    rotStepEl.addEventListener('change', () => localStorage.setItem('cadRotStep', rotStepEl.value));
+    const rotStep = () => parseInt(rotStepEl.value) || 0;
+    const snapDeg = (deg, step) => step ? ((Math.round(deg / step) * step) % 360 + 360) % 360 : deg;
+    // Draaihandvat: vastklikken op de gekozen stap (Shift = vrij)
+    canvas.on('object:rotating', e => {
+        const o = e.target, step = rotStep();
+        if (step && !(e.e && e.e.shiftKey)) o.rotate(snapDeg(o.angle || 0, step));
+        statusBar.innerText = `Hoek: ${Math.round(o.angle || 0)}°` + (step ? ` | stappen van ${step}° (Shift = vrij)` : '');
+    });
+
+    // ---------- Symbolen vanzelf recht zetten ----------
+    // Installatiesymbolen hebben hun muurkant aan de bovenkant
+    const WALL_ICONS = new Set(['wcd', 'wcd-dubbel', 'wcd-buiten', 'perilex', 'schakelaar', 'wisselschakelaar', 'dimmer', 'wandlichtpunt',
+        'waterpunt', 'waterpunt-warm', 'radiator', 'thermostaat', 'rj45', 'tv', 'groepenkast']);
+    const autoStraightEl = document.getElementById('autoStraight');
+    autoStraightEl.checked = localStorage.getItem('cadAutoStraight') !== '0';
+    autoStraightEl.addEventListener('change', () => localStorage.setItem('cadAutoStraight', autoStraightEl.checked ? '1' : '0'));
+    function nearestWall(p, reach) {
+        let best = null;
+        canvas.getObjects().forEach(w => {
+            if (!isWall(w) || w.visible === false) return;
+            const [a, b] = lineEndpoints(w), d = distToSeg(p, a, b) - (w.strokeWidth || 0) / 2;
+            if (d < reach && (!best || d < best.d)) best = { w, d, a, b };
+        });
+        return best;
+    }
+    // Zet een symbool recht: langs de dichtstbijzijnde muur (of het papier), in stappen van de draaistap
+    function straighten(o, force, orient) {
+        if (!o || o.type !== 'group' || o.cadType !== 'symbol' || isOpening(o) || o.lockRotation) return false;
+        const step = rotStep() || (force ? 90 : 0);
+        if (!step) return false;
+        const c = o.getCenterPoint();
+        const nw = nearestWall(c, 0.6 * getScale());
+        const base = nw ? wallFrame(nw.w).deg : 0;
+        let target = o.angle || 0;
+        if (nw && orient !== false && WALL_ICONS.has(o.symbolType)) {
+            // muurkant (bovenkant) naar de muur draaien
+            const dx = nw.b.x - nw.a.x, dy = nw.b.y - nw.a.y, l2 = dx * dx + dy * dy || 1;
+            const t = Math.max(0, Math.min(1, ((c.x - nw.a.x) * dx + (c.y - nw.a.y) * dy) / l2));
+            const vx = nw.a.x + t * dx - c.x, vy = nw.a.y + t * dy - c.y;
+            if (Math.hypot(vx, vy) > 1) target = Math.atan2(vx, -vy) * 180 / Math.PI;
+        }
+        const snapped = ((base + Math.round((target - base) / step) * step) % 360 + 360) % 360;
+        if (Math.abs(((snapped - (o.angle || 0)) % 360 + 540) % 360 - 180) < 0.01) return false;
+        o.rotate(snapped);
+        o.setCoords();
+        return true;
+    }
+    canvas.on('object:modified', e => {
+        if (!autoStraightEl.checked || (e.e && e.e.shiftKey)) return;
+        const t = e.target;
+        const list = t && t.type === 'activeSelection' ? [] : [t];
+        const orient = !(e.transform && e.transform.action === 'rotate'); // na zelf draaien niet terugdraaien naar de muur
+        if (list.some(o => straighten(o, false, orient))) canvas.requestRenderAll();
+    });
+    // Knop: geselecteerde symbolen (ook oude, scheve) in één keer recht zetten
+    function straightenSelected() {
+        const a = canvas.getActiveObject();
+        if (!a) { statusBar.innerText = 'Selecteer eerst een of meer symbolen.'; return; }
+        const list = a.type === 'activeSelection' ? a.getObjects() : [a];
+        if (a.type === 'activeSelection') canvas.discardActiveObject();
+        const n = list.filter(o => straighten(o, true)).length;
+        if (a.type === 'activeSelection') canvas.setActiveObject(new fabric.ActiveSelection(list, { canvas }));
+        canvas.requestRenderAll();
+        if (n) saveState();
+        statusBar.innerText = n ? `${n} symbool${n > 1 ? 'en' : ''} recht gezet.` : 'Alles stond al recht.';
+    }
+
+    // Roteer selectie met de gekozen stap (sneltoets R, Shift+R = andersom)
+    function rotateSelected(back) {
         const a = canvas.getActiveObject();
         if (!a || a.lockRotation) return;
-        a.rotate(((a.angle || 0) + 90) % 360);
+        const step = rotStep() || 90;
+        a.rotate(snapDeg((a.angle || 0) + (back ? -step : step), step));
+        statusBar.innerText = `Gedraaid naar ${Math.round(a.angle)}°. R = verder draaien, Shift+R = terug.`;
         a.setCoords();
         canvas.requestRenderAll();
         saveState();
@@ -1736,7 +1822,7 @@
         if ((e.key === 'm' || e.key === 'M') && !e.ctrlKey && !e.metaKey) flipSelected(e.shiftKey);
         // Rotereren met R
         if ((e.key === 'r' || e.key === 'R') && !e.ctrlKey && !e.metaKey) {
-            rotateSelected();
+            rotateSelected(e.shiftKey);
         }
         // Ctrl+Z (of Cmd+Z op Mac)
         if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')) {
