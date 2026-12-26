@@ -11,7 +11,7 @@ html,body{height:100%}
 body{margin:0;background:var(--pine);color:var(--cream);font:500 17px/1.35 Grandstander,"Comic Sans MS",system-ui,sans-serif;overflow:hidden}
 #sky{position:fixed;inset:0;width:100%;height:100%}
 main{position:relative;height:100dvh;display:grid;place-content:center;justify-items:center;gap:14px;perspective:1900px;--w:min(88vw,calc((100dvh - 104px)/1.66),500px)}
-#card{position:relative;width:var(--w);height:calc(var(--w)*1.66);transform-style:preserve-3d;cursor:pointer;container-type:inline-size;border:0;padding:0;background:none;color:inherit;font:inherit;animation:drop 1.1s cubic-bezier(.2,1.3,.4,1) both}
+#card{touch-action:pan-y;user-select:none;-webkit-user-select:none;position:relative;width:var(--w);height:calc(var(--w)*1.66);transform-style:preserve-3d;cursor:pointer;container-type:inline-size;border:0;padding:0;background:none;color:inherit;font:inherit;animation:drop 1.1s cubic-bezier(.2,1.3,.4,1) both}
 #card:focus-visible,.bar button:focus-visible{outline:3px solid var(--duck);outline-offset:4px;border-radius:12px}
 @keyframes drop{from{transform:translateY(-70vh) rotate(-7deg)}}
 .page{position:absolute;inset:0;border-radius:10px;overflow:hidden;transform-origin:0 50%;backface-visibility:hidden;-webkit-backface-visibility:hidden;transition:transform 1.3s cubic-bezier(.6,.05,.25,1),visibility 0s 1.3s;box-shadow:0 18px 50px #0007;display:flex;flex-direction:column;text-align:center}
@@ -21,7 +21,7 @@ main{position:relative;height:100dvh;display:grid;place-content:center;justify-i
 #tag{position:absolute;left:50%;bottom:2.2%;transform:translateX(-50%);background:var(--duck);color:#4a0a10;font-weight:800;font-size:clamp(17px,6cqw,28px);padding:.5em 1.1em .38em;border-radius:99px;white-space:nowrap;box-shadow:0 5px 0 #c98a00,0 12px 22px #0006;animation:pulse 1.6s 3s ease-in-out infinite}
 @keyframes pulse{50%{transform:translateX(-50%) translateY(-7px) rotate(-1.5deg)}}
 .ph{display:block;height:80.4%;overflow:hidden;flex:none}
-.ph img{display:block;width:100%;height:100%;object-fit:cover}
+.ph img{pointer-events:none;display:block;width:100%;height:100%;object-fit:cover}
 .on .ph img{animation:zoom 9s ease-out both}
 @keyframes zoom{from{transform:scale(1.14)}to{transform:scale(1)}}
 .cap{flex:1;display:flex;flex-direction:column;justify-content:center;gap:.25em;padding:3% 5% 2%;font-size:4.6cqw}
@@ -32,6 +32,7 @@ main{position:relative;height:100dvh;display:grid;place-content:center;justify-i
 .bar{display:flex;gap:10px;height:44px}
 .bar button{min-width:44px;height:44px;border:0;border-radius:22px;background:#062528;color:var(--cream);font:500 16px/1 Grandstander,system-ui,sans-serif;padding:3px 18px 0;cursor:pointer;visibility:hidden}
 .open .bar button{visibility:visible}
+.bar button svg{display:block;width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:3.4;stroke-linecap:round;stroke-linejoin:round}#prev,#next{padding:0 10px;background:var(--duck);color:#4a0a10}.bar button:disabled{opacity:.35;cursor:default}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style></head><body>
 <canvas id="sky" aria-hidden="true"></canvas>
@@ -42,7 +43,7 @@ main{position:relative;height:100dvh;display:grid;place-content:center;justify-i
 <span class="page" id="p1"><span class="ph"><img src="boom.jpg" alt="Lachend kindje onder de takken van de kerstboom"></span><span class="cap"><b>Het mooiste cadeautje lag dit jaar onder de boom</b></span></span>
 <span class="page" id="p0"><canvas id="knit"></canvas><span id="tag">Maak maar open</span></span>
 </button>
-<div class="bar"><button id="snd" aria-pressed="true">Muziek uit</button><button id="again">Opnieuw</button></div>
+<div class="bar"><button id="prev" aria-label="Vorige bladzijde"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4l-8 8 8 8"/></svg></button><button id="snd" aria-pressed="true">Muziek uit</button><button id="again">Opnieuw</button><button id="next" aria-label="Volgende bladzijde"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4l8 8-8 8"/></svg></button></div>
 </main>
 <script>{
 const $=i=>document.getElementById(i),still=matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -99,10 +100,17 @@ $('snd').onclick=()=>{on=!on;if(ac)out.gain.value=on?1:0;$('snd').textContent=on
 document.addEventListener('visibilitychange',()=>{if(ac)document.hidden?ac.suspend():ac.resume()});
 
 /* ---- bladeren ---- */
-const P=[0,1,2,3].map(i=>$('p'+i));let timer;
+const P=[0,1,2,3].map(i=>$('p'+i));let timer,auto=true;
 const names=['Kerstkaart. Tik om open te maken','Het mooiste cadeautje lag dit jaar onder de boom. Tik voor de volgende bladzijde','Op het menu: eend. Een beetje taai, maar goed te doen. Tik voor de volgende bladzijde','Wij wensen iedereen fijne feestdagen, een goed uiteinde en een fantastisch 2027!'];
-const go=i=>{page=i;since=performance.now();clearTimeout(timer);P.forEach((p,k)=>{p.classList.toggle('turned',k<i);p.classList.toggle('on',k===i)});$('main').classList.toggle('open',i>0);$('card').setAttribute('aria-label',names[i]);
- if(i>0&&i<3&&!still)timer=setTimeout(()=>go(i+1),7000);if(still)draw(0)};
-$('card').onclick=()=>{if(page===0)music();if(page<3)go(page+1)};
-$('again').onclick=()=>{clearInterval(tm);if(ac)ac.suspend();go(0)};
+const go=i=>{page=i;since=performance.now();clearTimeout(timer);P.forEach((p,k)=>{p.classList.toggle('turned',k<i);p.classList.toggle('on',k===i)});$('main').classList.toggle('open',i>0);$('card').setAttribute('aria-label',names[i]);$('next').disabled=i===3;
+ if(i>0&&i<3&&!still&&auto)timer=setTimeout(()=>go(i+1),7000);if(still)draw(0)};
+const step=d=>{const i=page+d;if(i<0||i>3)return;if(page===0&&!tm)music();else auto=false;go(i)};
+let sx=null,swiped=false;
+$('card').onpointerdown=e=>{sx=e.clientX;swiped=false};
+$('card').onpointerup=e=>{const d=e.clientX-sx;if(sx!==null&&Math.abs(d)>40){swiped=true;step(d<0?1:-1)}sx=null};
+$('card').onpointercancel=()=>sx=null;
+$('card').onclick=()=>{if(swiped){swiped=false;return}step(1)};
+$('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1);
+addEventListener('keydown',e=>{if(e.key==='ArrowRight')step(1);if(e.key==='ArrowLeft')step(-1)});
+$('again').onclick=()=>{clearInterval(tm);tm=0;auto=true;if(ac)ac.suspend();go(0)};
 }</script></body></html>
