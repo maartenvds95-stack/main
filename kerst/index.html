@@ -1,49 +1,63 @@
 <!DOCTYPE html>
 <html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Fijne kerst</title>
+<link rel="preload" as="image" href="boom.jpg"><link rel="preload" as="image" href="eend.jpg"><link rel="preload" as="image" href="gezin.jpg">
 <meta name="robots" content="noindex,nofollow">
 <meta name="claude:search" content="Een geanimeerde digitale kerstkaart in het Nederlands. De gebreide voorkant met een badeend gaat open en bladert door drie familiefoto's, met sneeuw, lampjes en een speeldoosje. Ook te vinden als kerstwens, e-card of eindejaarskaart.">
 <link href="https://fonts.googleapis.com/css2?family=Grandstander:wght@500;800&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:dark;--red:#b8101f;--cream:#fff3df;--pine:#0d3b40;--duck:#ffcf1f}
+:root{color-scheme:dark;--red:#b8101f;--cream:#fff3df;--pine:#0d3b40;--duck:#ffcf1f;--vh:100vh}
+@supports(height:100dvh){:root{--vh:100dvh}}
 *{box-sizing:border-box;min-width:0}
-html,body{height:100%}
+html,body{height:100%;overscroll-behavior:none;touch-action:manipulation}
 body{margin:0;background:var(--pine);color:var(--cream);font:500 17px/1.35 Grandstander,"Comic Sans MS",system-ui,sans-serif;overflow:hidden}
 #sky{position:fixed;inset:0;width:100%;height:100%}
-main{position:relative;height:100dvh;display:grid;place-content:center;justify-items:center;gap:14px;perspective:1900px;--w:min(88vw,calc((100dvh - 104px)/1.66),500px)}
-#card{touch-action:pan-y;user-select:none;-webkit-user-select:none;position:relative;width:var(--w);height:calc(var(--w)*1.66);transform-style:preserve-3d;cursor:pointer;container-type:inline-size;border:0;padding:0;background:none;color:inherit;font:inherit;animation:drop 1.1s cubic-bezier(.2,1.3,.4,1) both}
+main{position:relative;height:var(--vh);display:grid;place-content:center;justify-items:center;gap:14px;--w:min(88vw,calc((var(--vh) - 104px)/1.66),500px)}
+#scene{position:relative;z-index:1;width:var(--w);height:calc(var(--w)*1.66)}
+#card{touch-action:pinch-zoom;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none;position:relative;width:var(--w);height:calc(var(--w)*1.66);cursor:pointer;border:0;padding:0;background:none;color:inherit;font:inherit;animation:drop 1.1s cubic-bezier(.2,1.3,.4,1) both}
 #card:focus-visible,.bar button:focus-visible{outline:3px solid var(--duck);outline-offset:4px;border-radius:12px}
 @keyframes drop{from{transform:translateY(-70vh) rotate(-7deg)}}
-.page{position:absolute;inset:0;border-radius:10px;overflow:hidden;transform-origin:0 50%;backface-visibility:hidden;-webkit-backface-visibility:hidden;transition:transform 1.3s cubic-bezier(.6,.05,.25,1),visibility 0s 1.3s;box-shadow:0 18px 50px #0007;display:flex;flex-direction:column;text-align:center}
-.page:not(.turned){transition:transform 1.3s cubic-bezier(.6,.05,.25,1),visibility 0s}
-.page.turned{transform:rotateY(-125deg);visibility:hidden}
+.page{pointer-events:none;position:absolute;top:0;left:0;width:100%;height:100%;border-radius:10px;overflow:hidden;transform-origin:0 50%;box-shadow:0 18px 50px #0007;text-align:center;visibility:hidden}
+#p0{z-index:4}#p1{z-index:3}#p2{z-index:2}#p3{z-index:1}
+.page.on,.page.weg,.page.terug{visibility:visible}
+.page.weg{z-index:9;animation:weg .8s ease-in both}.page.terug{z-index:9;animation:weg .8s ease-in reverse both}
+@keyframes weg{from{transform:perspective(1900px) rotateY(0)}to{transform:perspective(1900px) rotateY(-90deg)}}
 #knit{width:100%;height:100%;display:block}
-#tag{position:absolute;left:50%;bottom:2.2%;transform:translateX(-50%);background:var(--duck);color:#4a0a10;font-weight:800;font-size:clamp(17px,6cqw,28px);padding:.5em 1.1em .38em;border-radius:99px;white-space:nowrap;box-shadow:0 5px 0 #c98a00,0 12px 22px #0006;animation:pulse 1.6s 3s ease-in-out infinite}
+#tag{position:absolute;left:50%;bottom:2.2%;transform:translateX(-50%);background:var(--duck);color:#4a0a10;font-weight:800;font-size:clamp(17px,calc(var(--w)*0.06),28px);padding:.5em 1.1em .38em;border-radius:99px;white-space:nowrap;box-shadow:0 5px 0 #c98a00,0 12px 22px #0006;animation:pulse 1.6s 3s ease-in-out infinite}
 @keyframes pulse{50%{transform:translateX(-50%) translateY(-7px) rotate(-1.5deg)}}
-.ph{display:block;height:80.4%;overflow:hidden;flex:none}
+.ph{display:block;width:100%;height:calc(var(--w)*1.334);overflow:hidden;background:#5a0a12}
 .ph img{pointer-events:none;display:block;width:100%;height:100%;object-fit:cover}
-.on .ph img{animation:zoom 9s ease-out both}
-@keyframes zoom{from{transform:scale(1.14)}to{transform:scale(1)}}
-.cap{flex:1;display:flex;flex-direction:column;justify-content:center;gap:.25em;padding:3% 5% 2%;font-size:4.6cqw}
-.cap b{font-weight:800;font-size:7.4cqw;line-height:1.08;text-wrap:balance}
-.on .cap>span,.on .cap>b{animation:rise .8s .7s cubic-bezier(.2,1.4,.4,1) both}.on .cap>span{animation-delay:1.3s}
-@keyframes rise{from{transform:translateY(60%);opacity:0}}
-#p1 .cap{background:var(--red)}#p2 .cap{background:var(--duck);color:#4a0a10}#p3 .cap b{font-size:6.3cqw}#p3 .cap{background:var(--cream);color:#8f0b18}
-.bar{display:flex;gap:10px;height:44px}
-.bar button{min-width:44px;height:44px;border:0;border-radius:22px;background:#062528;color:var(--cream);font:500 16px/1 Grandstander,system-ui,sans-serif;padding:3px 18px 0;cursor:pointer;visibility:hidden}
+.on .ph img{animation:zoom 8s ease-out}
+@keyframes zoom{from{transform:scale(1.1)}}
+.cap{position:absolute;left:0;right:0;bottom:0;height:calc(var(--w)*.327);display:flex;flex-direction:column;justify-content:center;padding:0 5%;font-size:calc(var(--w)*.046)}
+.cap b{display:block;font-weight:800;font-size:calc(var(--w)*.074);line-height:1.08;text-wrap:balance}.cap span{display:block;margin-top:.3em}
+.on .cap b,.on .cap span{animation:rise .7s cubic-bezier(.2,1.4,.4,1)}
+@keyframes rise{from{transform:translateY(14px)}}
+#p1 .cap{background:var(--red)}#p2 .cap{background:var(--duck);color:#4a0a10}#p3 .cap b{font-size:calc(var(--w)*0.063)}#p3 .cap{background:var(--cream);color:#8f0b18}
+.bar{position:relative;z-index:2;display:flex;align-items:center;justify-content:space-between;width:min(var(--w),340px);height:56px}
+.bar button{flex:none;display:grid;place-items:center;width:48px;height:48px;border:0;border-radius:50%;background:#062528;color:var(--cream);padding:0;cursor:pointer;visibility:hidden;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 .open .bar button{visibility:visible}
-.bar button svg{display:block;width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:3.4;stroke-linecap:round;stroke-linejoin:round}#prev,#next{padding:0 10px;background:var(--duck);color:#4a0a10}.bar button:disabled{opacity:.35;cursor:default}
+#prev,#next{width:56px;height:56px;background:var(--duck);color:#4a0a10}
+.bar button:active{transform:scale(.92)}.bar button:disabled{opacity:.35;cursor:default}
+.bar svg{display:block;pointer-events:none;width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}#prev svg,#next svg{stroke-width:3.6}
+#snd .uit,#snd[aria-pressed=false] .aan{display:none}#snd[aria-pressed=false] .uit{display:inline}
+@media (orientation:landscape) and (max-height:480px){main{grid-auto-flow:column;align-items:center;gap:24px;--w:calc((var(--vh) - 28px)/1.66)}.bar{flex-direction:column;width:56px;height:min(300px,calc(var(--vh) - 28px))}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style></head><body>
 <canvas id="sky" aria-hidden="true"></canvas>
 <main id="main">
-<button id="card" aria-label="Kerstkaart. Tik om open te maken">
-<span class="page" id="p3"><span class="ph"><img src="gezin.jpg" alt="Papa, mama en kindje in kerstpyjama onder de boom"></span><span class="cap"><b>Wij wensen iedereen fijne feestdagen, een goed uiteinde en een fantastisch 2027!</b></span></span>
-<span class="page" id="p2"><span class="ph"><img src="eend.jpg" alt="Kindje bijt in een gele badeend voor de kerstboom"></span><span class="cap"><b>Op het menu: eend</b><span>Een beetje taai, maar goed te doen</span></span></span>
-<span class="page" id="p1"><span class="ph"><img src="boom.jpg" alt="Lachend kindje onder de takken van de kerstboom"></span><span class="cap"><b>Het mooiste cadeautje lag dit jaar onder de boom</b></span></span>
-<span class="page" id="p0"><canvas id="knit"></canvas><span id="tag">Maak maar open</span></span>
-</button>
-<div class="bar"><button id="prev" aria-label="Vorige bladzijde"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4l-8 8 8 8"/></svg></button><button id="snd" aria-pressed="true">Muziek uit</button><button id="again">Opnieuw</button><button id="next" aria-label="Volgende bladzijde"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4l8 8-8 8"/></svg></button></div>
+<div id="scene"><div id="card" role="button" tabindex="0" aria-label="Kerstkaart. Tik om open te maken">
+<span class="page" id="p3"><span class="ph"><img decoding="sync" width="900" height="1200" src="gezin.jpg" alt="Papa, mama en kindje in kerstpyjama onder de boom"></span><span class="cap"><b>Wij wensen iedereen fijne feestdagen, een goed uiteinde en een fantastisch 2027!</b></span></span>
+<span class="page" id="p2"><span class="ph"><img decoding="sync" width="900" height="1200" src="eend.jpg" alt="Kindje bijt in een gele badeend voor de kerstboom"></span><span class="cap"><b>Op het menu: eend</b><span>Een beetje taai, maar goed te doen</span></span></span>
+<span class="page" id="p1"><span class="ph"><img decoding="sync" width="900" height="1200" src="boom.jpg" alt="Lachend kindje onder de takken van de kerstboom"></span><span class="cap"><b>Het mooiste cadeautje lag dit jaar onder de boom</b></span></span>
+<span class="page on" id="p0"><canvas id="knit"></canvas><span id="tag">Maak maar open</span></span>
+</div></div>
+<div class="bar">
+<button type="button" id="prev" aria-label="Vorige bladzijde"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4l-8 8 8 8"/></svg></button>
+<button type="button" id="snd" aria-label="Muziek" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.500V5.500L7.500 9.500z"/><path class="aan" d="M15.500 9a4.200 4.200 0 010 6M18 6.300a8 8 0 010 11.400"/><path class="uit" d="M16 9.500l5 5M21 9.500l-5 5"/></svg></button>
+<button type="button" id="again" aria-label="Opnieuw beginnen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12a7.500 7.500 0 102.400-5.500M7.600 2.500v4.300h4.300"/></svg></button>
+<button type="button" id="next" aria-label="Volgende bladzijde"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4l8 8-8 8"/></svg></button>
+</div>
 </main>
 <script>{
 const $=i=>document.getElementById(i),still=matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -75,13 +89,14 @@ let n=0;const knit=()=>{const k=still?W*H:30;for(let i=0;i<k&&n<W*H;i++,n++){con
 
 /* ---- lucht, lampjes, sneeuw en eendenoptocht ---- */
 const sk=$('sky'),x=sk.getContext('2d');let w,h,fl,li;const R=Math.random;
-const size=()=>{const d=Math.min(devicePixelRatio||1,2);w=innerWidth;h=innerHeight;sk.width=w*d;sk.height=h*d;x.setTransform(d,0,0,d,0,0);
+const lamp=document.createElement('canvas');lamp.width=lamp.height=64;{const c=lamp.getContext('2d'),q=c.createRadialGradient(32,32,0,32,32,32);q.addColorStop(0,'rgba(255,214,110,.6)');q.addColorStop(.7,'rgba(255,180,60,.4)');q.addColorStop(1,'rgba(255,170,40,0)');c.fillStyle=q;c.fillRect(0,0,64,64)}
+const size=()=>{const d=Math.min(devicePixelRatio||1,1.5);w=innerWidth;h=innerHeight;sk.width=w*d;sk.height=h*d;x.setTransform(d,0,0,d,0,0);
  fl=Array.from({length:Math.min(150,w*h/6500)},()=>({x:R()*w,y:R()*h,r:1+R()*3.2,p:R()*7}));
  li=Array.from({length:Math.min(60,w/14)},()=>({x:R()*w,y:R()**1.5*h*.85,r:6+R()*24,p:R()*7}));if(still)draw(0)};
 const hill=(X)=>h-34-12*Math.sin(X/170+1)-6*Math.sin(X/61);
 let page=0,since=0;
-const draw=t=>{const s=t/1000,b=x.createLinearGradient(0,0,0,h);b.addColorStop(0,'#072a30');b.addColorStop(1,'#1b6a69');x.fillStyle=b;x.fillRect(0,0,w,h);
- for(const l of li){const a=.2+.16*Math.sin(s*1.3+l.p),q=x.createRadialGradient(l.x,l.y,0,l.x,l.y,l.r);q.addColorStop(0,`rgba(255,214,110,${a+.2})`);q.addColorStop(.7,`rgba(255,180,60,${a})`);q.addColorStop(1,'rgba(255,170,40,0)');x.fillStyle=q;x.fillRect(l.x-l.r,l.y-l.r,l.r*2,l.r*2)}
+let last=-99;const draw=t=>{if(!still&&t-last<30){requestAnimationFrame(draw);return}last=t;const s=t/1000,b=x.createLinearGradient(0,0,0,h);b.addColorStop(0,'#072a30');b.addColorStop(1,'#1b6a69');x.fillStyle=b;x.fillRect(0,0,w,h);
+ for(const l of li){x.globalAlpha=.55+.4*Math.sin(s*1.3+l.p);x.drawImage(lamp,l.x-l.r,l.y-l.r,l.r*2,l.r*2)}x.globalAlpha=1;
  x.fillStyle='#fff';for(const f of fl){const y=(f.y+s*(14+f.r*13))%(h+10)-5,X=f.x+Math.sin(s*.7+f.p)*16;x.globalAlpha=.45+f.r/8;x.beginPath();x.arc(X,y,f.r,0,7);x.fill()}x.globalAlpha=1;
  if(page===3){const p=5,N=7,gap=64,L=w+N*gap+80,e=still?L*.6:((t-since)/1000*62)%L;for(let i=0;i<N;i++){const X=e-i*gap-50,Y=hill(X+18)-26-Math.abs(Math.sin(s*5+i))*6;small.forEach((r,j)=>[...r].forEach((c,k)=>{if(c!=='.'){x.fillStyle=C[c];x.fillRect(X+k*p,Y+j*p,p+.5,p+.5)}}));x.fillStyle=C.r;x.fillRect(X+3*p,Y-p,3*p,p+.5);x.fillRect(X+3*p,Y-2*p,2*p,p+.5);x.fillStyle=C.w;x.fillRect(X+2*p,Y-2*p,p,p)}}
  x.fillStyle='#fff3df';x.beginPath();x.moveTo(0,h);for(let X=0;X<=w+8;X+=8)x.lineTo(X,hill(X));x.lineTo(w,h);x.fill();
@@ -96,20 +111,21 @@ let ac,out,tm,t0,ei,on=true;
 const ping=(m,v,t)=>{for(const[k,a,d]of[[1,1,1.9],[4,.22,.5]]){const o=ac.createOscillator(),q=ac.createGain();o.frequency.value=440*2**((m-69)/12)*k;q.gain.setValueAtTime(0,t);q.gain.linearRampToValueAtTime(v*a,t+.006);q.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(q).connect(out);o.start(t);o.stop(t+d)}};
 const tick=()=>{while(t0+ev[ei][0]*.56<ac.currentTime+.4){ping(ev[ei][1],ev[ei][2],Math.max(ac.currentTime,t0+ev[ei][0]*.56));if(++ei===ev.length){ei=0;t0+=74*.56}}};
 const music=()=>{try{if(!ac){ac=new(self.AudioContext||self.webkitAudioContext)();out=ac.createGain();out.connect(ac.destination)}ac.resume();clearInterval(tm);t0=ac.currentTime+.5;ei=0;tm=setInterval(tick,120)}catch(e){}};
-$('snd').onclick=()=>{on=!on;if(ac)out.gain.value=on?1:0;$('snd').textContent=on?'Muziek uit':'Muziek aan';$('snd').setAttribute('aria-pressed',on)};
+$('snd').onclick=()=>{on=!on;if(ac)out.gain.value=on?1:0;$('snd').setAttribute('aria-pressed',on)};
 document.addEventListener('visibilitychange',()=>{if(ac)document.hidden?ac.suspend():ac.resume()});
 
 /* ---- bladeren ---- */
 const P=[0,1,2,3].map(i=>$('p'+i));let timer,auto=true;
 const names=['Kerstkaart. Tik om open te maken','Het mooiste cadeautje lag dit jaar onder de boom. Tik voor de volgende bladzijde','Op het menu: eend. Een beetje taai, maar goed te doen. Tik voor de volgende bladzijde','Wij wensen iedereen fijne feestdagen, een goed uiteinde en een fantastisch 2027!'];
-const go=i=>{page=i;since=performance.now();clearTimeout(timer);P.forEach((p,k)=>{p.classList.toggle('turned',k<i);p.classList.toggle('on',k===i)});$('main').classList.toggle('open',i>0);$('card').setAttribute('aria-label',names[i]);$('next').disabled=i===3;
+let flip;const go=i=>{const was=page;page=i;since=performance.now();clearTimeout(timer);P.forEach((p,k)=>{p.classList.remove('weg','terug');p.classList.toggle('on',k===i||(!still&&k===was&&i<was))});if(!still&&i!==was){const p=P[i>was?was:i];p.classList.add(i>was?'weg':'terug');clearTimeout(flip);flip=setTimeout(()=>P.forEach((q,k)=>{q.classList.remove('weg','terug');q.classList.toggle('on',k===i)}),820)}$('main').classList.toggle('open',i>0);$('card').setAttribute('aria-label',names[i]);$('next').disabled=i===3;
  if(i>0&&i<3&&!still&&auto)timer=setTimeout(()=>go(i+1),7000);if(still)draw(0)};
 const step=d=>{const i=page+d;if(i<0||i>3)return;if(page===0&&!tm)music();else auto=false;go(i)};
 let sx=null,swiped=false;
 $('card').onpointerdown=e=>{sx=e.clientX;swiped=false};
-$('card').onpointerup=e=>{const d=e.clientX-sx;if(sx!==null&&Math.abs(d)>40){swiped=true;step(d<0?1:-1)}sx=null};
+$('card').onpointerup=e=>{const d=e.clientX-sx;if(sx!==null&&Math.abs(d)>40){swiped=true;setTimeout(()=>swiped=false,350);step(d<0?1:-1)}sx=null};
 $('card').onpointercancel=()=>sx=null;
 $('card').onclick=()=>{if(swiped){swiped=false;return}step(1)};
+$('card').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();step(1)}};
 $('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1);
 addEventListener('keydown',e=>{if(e.key==='ArrowRight')step(1);if(e.key==='ArrowLeft')step(-1)});
 $('again').onclick=()=>{clearInterval(tm);tm=0;auto=true;if(ac)ac.suspend();go(0)};
