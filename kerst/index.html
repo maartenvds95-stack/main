@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fijne kerst</title>
+<meta name="robots" content="noindex,nofollow">
+<meta name="claude:search" content="Een geanimeerde digitale kerstkaart in het Nederlands. De gebreide voorkant met een badeend gaat open en bladert door drie familiefoto's, met sneeuw, lampjes en een speeldoosje. Ook te vinden als kerstwens, e-card of eindejaarskaart.">
+<link href="https://fonts.googleapis.com/css2?family=Grandstander:wght@500;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--red:#b8101f;--cream:#fff3df;--pine:#0d3b40;--duck:#ffcf1f}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--pine);color:var(--cream);font:500 17px/1.35 Grandstander,"Comic Sans MS",system-ui,sans-serif;overflow:hidden}
+#sky{position:fixed;inset:0;width:100%;height:100%}
+main{position:relative;height:100dvh;display:grid;place-content:center;justify-items:center;gap:14px;perspective:1900px;--w:min(88vw,calc((100dvh - 104px)/1.66),500px)}
+#card{position:relative;width:var(--w);height:calc(var(--w)*1.66);transform-style:preserve-3d;cursor:pointer;container-type:inline-size;border:0;padding:0;background:none;color:inherit;font:inherit;animation:drop 1.1s cubic-bezier(.2,1.3,.4,1) both}
+#card:focus-visible,.bar button:focus-visible{outline:3px solid var(--duck);outline-offset:4px;border-radius:12px}
+@keyframes drop{from{transform:translateY(-70vh) rotate(-7deg)}}
+.page{position:absolute;inset:0;border-radius:10px;overflow:hidden;transform-origin:0 50%;backface-visibility:hidden;-webkit-backface-visibility:hidden;transition:transform 1.3s cubic-bezier(.6,.05,.25,1),visibility 0s 1.3s;box-shadow:0 18px 50px #0007;display:flex;flex-direction:column;text-align:center}
+.page:not(.turned){transition:transform 1.3s cubic-bezier(.6,.05,.25,1),visibility 0s}
+.page.turned{transform:rotateY(-125deg);visibility:hidden}
+#knit{width:100%;height:100%;display:block}
+#tag{position:absolute;left:50%;bottom:2.2%;transform:translateX(-50%);background:var(--duck);color:#4a0a10;font-weight:800;font-size:clamp(17px,6cqw,28px);padding:.5em 1.1em .38em;border-radius:99px;white-space:nowrap;box-shadow:0 5px 0 #c98a00,0 12px 22px #0006;animation:pulse 1.6s 3s ease-in-out infinite}
+@keyframes pulse{50%{transform:translateX(-50%) translateY(-7px) rotate(-1.5deg)}}
+.ph{display:block;height:80.4%;overflow:hidden;flex:none}
+.ph img{display:block;width:100%;height:100%;object-fit:cover}
+.on .ph img{animation:zoom 9s ease-out both}
+@keyframes zoom{from{transform:scale(1.14)}to{transform:scale(1)}}
+.cap{flex:1;display:flex;flex-direction:column;justify-content:center;gap:.25em;padding:3% 5% 2%;font-size:4.6cqw}
+.cap b{font-weight:800;font-size:7.4cqw;line-height:1.08;text-wrap:balance}
+.on .cap>span,.on .cap>b{animation:rise .8s .7s cubic-bezier(.2,1.4,.4,1) both}.on .cap>span{animation-delay:1.3s}
+@keyframes rise{from{transform:translateY(60%);opacity:0}}
+#p1 .cap{background:var(--red)}#p2 .cap{background:var(--duck);color:#4a0a10}#p3 .cap b{font-size:6.3cqw}#p3 .cap{background:var(--cream);color:#8f0b18}
+.bar{display:flex;gap:10px;height:44px}
+.bar button{min-width:44px;height:44px;border:0;border-radius:22px;background:#062528;color:var(--cream);font:500 16px/1 Grandstander,system-ui,sans-serif;padding:3px 18px 0;cursor:pointer;visibility:hidden}
+.open .bar button{visibility:visible}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<canvas id="sky" aria-hidden="true"></canvas>
+<main id="main">
+<button id="card" aria-label="Kerstkaart. Tik om open te maken">
+<span class="page" id="p3"><span class="ph"><img src="gezin.jpg" alt="Papa, mama en kindje in kerstpyjama onder de boom"></span><span class="cap"><b>Wij wensen iedereen fijne feestdagen, een goed uiteinde en een fantastisch 2027!</b></span></span>
+<span class="page" id="p2"><span class="ph"><img src="eend.jpg" alt="Kindje bijt in een gele badeend voor de kerstboom"></span><span class="cap"><b>Op het menu: eend</b><span>Een beetje taai, maar goed te doen</span></span></span>
+<span class="page" id="p1"><span class="ph"><img src="boom.jpg" alt="Lachend kindje onder de takken van de kerstboom"></span><span class="cap"><b>Het mooiste cadeautje lag dit jaar onder de boom</b></span></span>
+<span class="page" id="p0"><canvas id="knit"></canvas><span id="tag">Maak maar open</span></span>
+</button>
+<div class="bar"><button id="snd" aria-pressed="true">Muziek uit</button><button id="again">Opnieuw</button></div>
+</main>
+<script>{
+const $=i=>document.getElementById(i),still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const small=['...yyy.','...ykyo','y..yyy.','yyyyyy.','.yyyyy.','..yyy..'];
+const C={w:'#fff3df',y:'#ffcf1f',a:'#f0a500',o:'#ff7a1a',k:'#2a0d0d',t:'#12655c',s:'#ffe98a',r:'#b8101f'};
+
+/* ---- gebreide voorkant ---- */
+const W=37,H=75,g=Array.from({length:H},()=>Array(W).fill('r'));
+const put=(art,x,y,c)=>art.forEach((r,j)=>[...r].forEach((q,i)=>{if(q!=='.'&&g[y+j]&&x+i>=0&&x+i<W)g[y+j][x+i]=c||q}));
+const line=y=>g[y].fill('w'),dots=(y,c)=>{for(let x=0;x<W;x+=2)g[y][x]=c};
+const zig=(y,c)=>{for(let r=0;r<4;r++)for(let x=0;x<W;x++)if(Math.abs(x%6-3)===r)g[y+r][x]=c};
+const flake=['w..w..w','.w.w.w.','..www..','wwwwwww','..www..','.w.w.w.','w..w..w'];
+const F={F:['wwwww','w....','w....','wwww.','w....','w....','w....'],I:['www','.w.','.w.','.w.','.w.','.w.','www'],J:['..www','...w.','...w.','...w.','...w.','w..w.','.ww..'],N:['w...w','ww..w','ww..w','w.w.w','w..ww','w..ww','w...w'],E:['wwwww','w....','w....','wwww.','w....','w....','wwwww'],K:['w...w','w..w.','w.w..','ww...','w.w..','w..w.','w...w'],R:['wwww.','w...w','w...w','wwww.','w.w..','w..w.','w...w'],S:['.wwww','w....','w....','.www.','....w','....w','wwww.'],T:['wwwww','..w..','..w..','..w..','..w..','..w..','..w..']};
+const word=(s,y)=>{let n=[...s].reduce((a,c)=>a+F[c][0].length+1,-1),x=(W-n)>>1;for(const c of s){put(F[c],x,y);x+=F[c][0].length+1}};
+const big=['..............s........','.............ttt.......','............ttttt......','...........wwwwwww.....','...........yyyyyyy.....','..........yyyyykyyy....','..........yyyyyyyyoooo.','..........yyyyyyyyooo..','.y.........yyyyyyy.....','.yy.......yyyyyyyy.....','.yyyy...yyyyyyyyyyyy...','.yyyyyyyyyyyyyyyyyyyy..','.yyyyyaaaaaayyyyyyyyy..','..yyyyyaaaaaaayyyyyyy..','..yyyyyyaaaaayyyyyyyy..','...yyyyyyyyyyyyyyyyy...','....yyyyyyyyyyyyyyy....','......yyyyyyyyyyy......'];
+line(0);zig(2,'w');for(let i=0;i<4;i++)put(flake,i*10,8);line(16);dots(17,'w');
+word('FIJNE',20);word('KERST',29);
+put(big,7,38);for(const[x,y]of[[2,40],[32,48],[4,45],[33,40],[28,38]])put(['.w.','www','.w.'],x,y);
+dots(57,'w');line(58);for(let i=0;i<4;i++)put(small,i*10,60);line(67);zig(69,'w');line(74);
+const kn=$('knit'),kx=kn.getContext('2d'),sw=22,sh=sw*1.66*W/H;
+kn.width=W*sw;kn.height=H*sh;kx.fillStyle='#7d0713';kx.fillRect(0,0,kn.width,kn.height);
+const stitch=(x,y)=>{const cx=(x+.5)*sw,cy=(y+.5)*sh;kx.fillStyle=C[g[y][x]];
+ for(const s of[-1,1]){kx.beginPath();kx.ellipse(cx+s*sw*.24,cy,sw*.235,sh*.66,s*.42,0,7);kx.fill()}
+ kx.strokeStyle='#00000026';kx.lineWidth=1.6;for(const s of[-1,1]){kx.beginPath();kx.moveTo(cx+s*sw*.42,cy-sh*.42);kx.lineTo(cx+s*sw*.1,cy+sh*.5);kx.stroke()}};
+/* begint met een dichte eerste laag, daarna verschijnen de patronen steek voor steek */
+const real=g.map(r=>r.slice());for(let y=0;y<H;y++)for(let x=0;x<W;x++){g[y][x]='r';stitch(x,y)}
+real.forEach((r,y)=>g[y]=r);
+let n=0;const knit=()=>{const k=still?W*H:30;for(let i=0;i<k&&n<W*H;i++,n++){const y=n/W|0,x=y%2?W-1-n%W:n%W;if(g[y][x]!=='r')stitch(x,y)}if(n<W*H)requestAnimationFrame(knit)};knit();
+
+/* ---- lucht, lampjes, sneeuw en eendenoptocht ---- */
+const sk=$('sky'),x=sk.getContext('2d');let w,h,fl,li;const R=Math.random;
+const size=()=>{const d=Math.min(devicePixelRatio||1,2);w=innerWidth;h=innerHeight;sk.width=w*d;sk.height=h*d;x.setTransform(d,0,0,d,0,0);
+ fl=Array.from({length:Math.min(150,w*h/6500)},()=>({x:R()*w,y:R()*h,r:1+R()*3.2,p:R()*7}));
+ li=Array.from({length:Math.min(60,w/14)},()=>({x:R()*w,y:R()**1.5*h*.85,r:6+R()*24,p:R()*7}));if(still)draw(0)};
+const hill=(X)=>h-34-12*Math.sin(X/170+1)-6*Math.sin(X/61);
+let page=0,since=0;
+const draw=t=>{const s=t/1000,b=x.createLinearGradient(0,0,0,h);b.addColorStop(0,'#072a30');b.addColorStop(1,'#1b6a69');x.fillStyle=b;x.fillRect(0,0,w,h);
+ for(const l of li){const a=.2+.16*Math.sin(s*1.3+l.p),q=x.createRadialGradient(l.x,l.y,0,l.x,l.y,l.r);q.addColorStop(0,`rgba(255,214,110,${a+.2})`);q.addColorStop(.7,`rgba(255,180,60,${a})`);q.addColorStop(1,'rgba(255,170,40,0)');x.fillStyle=q;x.fillRect(l.x-l.r,l.y-l.r,l.r*2,l.r*2)}
+ x.fillStyle='#fff';for(const f of fl){const y=(f.y+s*(14+f.r*13))%(h+10)-5,X=f.x+Math.sin(s*.7+f.p)*16;x.globalAlpha=.45+f.r/8;x.beginPath();x.arc(X,y,f.r,0,7);x.fill()}x.globalAlpha=1;
+ if(page===3){const p=5,N=7,gap=64,L=w+N*gap+80,e=still?L*.6:((t-since)/1000*62)%L;for(let i=0;i<N;i++){const X=e-i*gap-50,Y=hill(X+18)-26-Math.abs(Math.sin(s*5+i))*6;small.forEach((r,j)=>[...r].forEach((c,k)=>{if(c!=='.'){x.fillStyle=C[c];x.fillRect(X+k*p,Y+j*p,p+.5,p+.5)}}));x.fillStyle=C.r;x.fillRect(X+3*p,Y-p,3*p,p+.5);x.fillRect(X+3*p,Y-2*p,2*p,p+.5);x.fillStyle=C.w;x.fillRect(X+2*p,Y-2*p,p,p)}}
+ x.fillStyle='#fff3df';x.beginPath();x.moveTo(0,h);for(let X=0;X<=w+8;X+=8)x.lineTo(X,hill(X));x.lineTo(w,h);x.fill();
+ if(!still)requestAnimationFrame(draw)};
+addEventListener('resize',size);size();if(!still)requestAnimationFrame(draw);
+
+/* ---- speeldoos: Stille nacht (1818) ---- */
+const mel=[[67,1.5],[69,.5],[67,1],[64,3],[67,1.5],[69,.5],[67,1],[64,3],[74,2],[74,1],[71,3],[72,2],[72,1],[67,3],[69,2],[69,1],[72,1.5],[71,.5],[69,1],[67,1.5],[69,.5],[67,1],[64,3],[69,2],[69,1],[72,1.5],[71,.5],[69,1],[67,1.5],[69,.5],[67,1],[64,3],[74,2],[74,1],[77,1.5],[74,.5],[71,1],[72,3],[76,3],[72,1],[67,1],[64,1],[67,1.5],[65,.5],[62,1],[60,6]];
+const bass=[...'CCCCGGCCFFCCFFCCGGCCCGCC'],ch={C:[48,55,64],G:[43,55,62],F:[41,53,60]},ev=[];
+{let b=0;for(const[m,d]of mel){ev.push([b,m+12,.16]);b+=d}bass.forEach((c,i)=>ch[c].forEach((m,j)=>ev.push([i*3+j,m+12,.05])));ev.sort((p,q)=>p[0]-q[0])}
+let ac,out,tm,t0,ei,on=true;
+const ping=(m,v,t)=>{for(const[k,a,d]of[[1,1,1.9],[4,.22,.5]]){const o=ac.createOscillator(),q=ac.createGain();o.frequency.value=440*2**((m-69)/12)*k;q.gain.setValueAtTime(0,t);q.gain.linearRampToValueAtTime(v*a,t+.006);q.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(q).connect(out);o.start(t);o.stop(t+d)}};
+const tick=()=>{while(t0+ev[ei][0]*.56<ac.currentTime+.4){ping(ev[ei][1],ev[ei][2],Math.max(ac.currentTime,t0+ev[ei][0]*.56));if(++ei===ev.length){ei=0;t0+=74*.56}}};
+const music=()=>{try{if(!ac){ac=new(self.AudioContext||self.webkitAudioContext)();out=ac.createGain();out.connect(ac.destination)}ac.resume();clearInterval(tm);t0=ac.currentTime+.5;ei=0;tm=setInterval(tick,120)}catch(e){}};
+$('snd').onclick=()=>{on=!on;if(ac)out.gain.value=on?1:0;$('snd').textContent=on?'Muziek uit':'Muziek aan';$('snd').setAttribute('aria-pressed',on)};
+document.addEventListener('visibilitychange',()=>{if(ac)document.hidden?ac.suspend():ac.resume()});
+
+/* ---- bladeren ---- */
+const P=[0,1,2,3].map(i=>$('p'+i));let timer;
+const names=['Kerstkaart. Tik om open te maken','Het mooiste cadeautje lag dit jaar onder de boom. Tik voor de volgende bladzijde','Op het menu: eend. Een beetje taai, maar goed te doen. Tik voor de volgende bladzijde','Wij wensen iedereen fijne feestdagen, een goed uiteinde en een fantastisch 2027!'];
+const go=i=>{page=i;since=performance.now();clearTimeout(timer);P.forEach((p,k)=>{p.classList.toggle('turned',k<i);p.classList.toggle('on',k===i)});$('main').classList.toggle('open',i>0);$('card').setAttribute('aria-label',names[i]);
+ if(i>0&&i<3&&!still)timer=setTimeout(()=>go(i+1),7000);if(still)draw(0)};
+$('card').onclick=()=>{if(page===0)music();if(page<3)go(page+1)};
+$('again').onclick=()=>{clearInterval(tm);if(ac)ac.suspend();go(0)};
+}</script></body></html>
